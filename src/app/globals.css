@@ -1,0 +1,37 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg: #f6f6f7; --panel: #ffffff; --raised: #f0f0f2; --line: #e2e2e6; --ink: #131316; --muted: #5c5c66;
+  --gold: #d4af37; --gold-ink: #7a5c00; --green: #15803d; --red: #c62828; --amber: #a35a00; --blue: #2563ab;
+  --series-1: #a67c00; --series-2: #2f6fbf; color-scheme: light;
+}
+.dark {
+  --bg: #0b0b0d; --panel: #151519; --raised: #1c1c21; --line: #2a2a31; --ink: #fafafa; --muted: #a1a1aa;
+  --gold: #d4af37; --gold-ink: #e8ca73; --green: #4ade80; --red: #f87171; --amber: #fbbf24; --blue: #7db4f5;
+  --series-1: #b8912a; --series-2: #4c8ddb; color-scheme: dark;
+}
+@theme inline {
+  --color-bg: var(--bg); --color-panel: var(--panel); --color-raised: var(--raised); --color-line: var(--line);
+  --color-ink: var(--ink); --color-muted: var(--muted); --color-gold: var(--gold); --color-gold-ink: var(--gold-ink);
+  --color-ok: var(--green); --color-bad: var(--red); --color-warn: var(--amber); --color-info: var(--blue);
+  --font-sans: var(--font-geist-sans), system-ui, sans-serif;
+}
+@layer base {
+  * { border-color: var(--line); }
+  body { background: var(--bg); color: var(--ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+  button:not(:disabled), [role="button"] { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+  ::placeholder { color: var(--muted); opacity: .75; }
+}
+@utility field {
+  width: 100%; min-height: 2.5rem; padding: .5rem .75rem; font-size: .875rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--bg); color: var(--ink);
+  &:focus { outline: 2px solid var(--gold); outline-offset: -1px; }
+  &[aria-invalid="true"] { border-color: var(--red); }
+  &:disabled { opacity: .6; }
+}
+@keyframes fade { from { opacity: 0 } }
+@keyframes slide { from { transform: translateX(24px); opacity: 0 } }
+.anim-fade { animation: fade .15s ease-out } .anim-slide { animation: slide .18s ease-out }
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important } }
+@media (max-width: 640px) { .field { font-size: 16px } }

@@ -1,0 +1,44 @@
+# Solarius OS: aplicação + PostgreSQL + backup diário. Os segredos são gerados na primeira partida.
+services:
+  solarius-secrets:
+    image: solarius-os:latest
+    build: .
+    command: ["node", "scripts/secrets.mjs"]
+    volumes: ["secrets:/secrets"]
+    restart: "no"
+
+  solarius-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: solarius
+      POSTGRES_PASSWORD_FILE: /secrets/db_password
+      TZ: America/Sao_Paulo
+    volumes: ["db:/var/lib/postgresql/data", "secrets:/secrets:ro"]
+    depends_on:
+      solarius-secrets: { condition: service_completed_successfully }
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U postgres -d solarius"], interval: 5s, timeout: 3s, retries: 20 }
+    restart: unless-stopped
+
+  app:
+    image: solarius-os:latest
+    environment:
+      APP_URL: ${APP_URL:-https://gestao.araobaltazar.com.br}
+      SMTP_URL: ${SMTP_URL:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      TZ: America/Sao_Paulo
+    volumes: ["secrets:/secrets", "files:/files"]
+    depends_on:
+      solarius-db: { condition: service_healthy }
+    healthcheck: { test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"], interval: 15s, timeout: 5s, retries: 10, start_period: 30s }
+    expose: ["3000"]
+    restart: unless-stopped
+
+  solarius-backup:
+    build: { context: ., dockerfile: docker/backup.Dockerfile }
+    environment: { TZ: America/Sao_Paulo, KEEP_DAYS: "14" }
+    volumes: ["secrets:/secrets:ro", "files:/files:ro", "backups:/backups"]
+    depends_on:
+      app: { condition: service_healthy }
+    restart: unless-stopped
+
+volumes: { secrets: {}, db: {}, files: {}, backups: {} }
