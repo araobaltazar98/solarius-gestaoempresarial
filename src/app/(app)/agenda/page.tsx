@@ -1,0 +1,19 @@
+"use client";
+import { useQuery } from "@tanstack/react-query";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import Link from "next/link";
+import { useState } from "react";
+import { useSession } from "@/components/session";
+import { Await, Badge, Button, Card, Empty, Page } from "@/components/ui";
+import { Calendar, Segments } from "@/features/board";
+import { currentOrg, rpc } from "@/lib/api";
+import type { Tone } from "@/lib/domain";
+import { addDays, addMonths, cn, date, monthLabel, monthStart, today, TZ } from "@/lib/utils";
+const K: Record<string, [string, Tone, (id: string) => string, string]> = { reuniao: ["Reunião", "blue", (i) => `/reunioes/${i}`, "border-info"], tarefa: ["Tarefa", "gray", (i) => `/tarefas?id=${i}`, "border-muted"], contrato: ["Contrato", "amber", (i) => `/contratos/${i}`, "border-warn"], oportunidade: ["Comercial", "gold", (i) => `/pipeline?id=${i}`, "border-gold"] };
+const hour = (a: string | null) => (a ? new Date(a).toLocaleTimeString("pt-BR", { timeZone: TZ, hour: "2-digit", minute: "2-digit" }) : "");
+export default function Agenda() {
+  const { user } = useSession(); const [month, setMonth] = useState(monthStart()); const [view, setView] = useState("mes"); const [mine, setMine] = useState(false); const [kind, setKind] = useState("");
+  const from = view === "mes" ? addDays(month, -7) : today(), to = view === "mes" ? addDays(month, 44) : addDays(today(), 30); const q = useQuery<any[]>({ queryKey: [currentOrg(), "agenda", from, to], queryFn: () => rpc("agenda", { from, to }), placeholderData: (p) => p });
+  return <Page title="Agenda" sub="Reuniões, prazos de tarefas, vencimentos de contrato e próximas ações comerciais."><div className="mb-5 flex flex-wrap items-center gap-2"><Segments label="Visualização" value={view} onChange={setView} items={[["mes", "Mês"], ["lista", "Próximos 30 dias"]]} />{view === "mes" && <><Button size="icon" aria-label="Mês anterior" onClick={() => setMonth(addMonths(month, -1))}><ChevronLeft /></Button><span className="w-24 text-center text-sm font-medium">{monthLabel(month.slice(0, 7))}</span><Button size="icon" aria-label="Próximo mês" onClick={() => setMonth(addMonths(month, 1))}><ChevronRight /></Button><Button variant="ghost" onClick={() => setMonth(monthStart())}>Hoje</Button></>}<select aria-label="Tipo" className="field w-auto" value={kind} onChange={(e) => setKind(e.target.value)}><option value="">Tudo</option>{Object.entries(K).map(([k, v]) => <option key={k} value={k}>{v[0]}</option>)}</select><label className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-[var(--gold)]" checked={mine} onChange={(e) => setMine(e.target.checked)} />Só o que é meu</label></div>
+    <Await q={q}>{(all) => { const l = all.filter((x) => (!kind || x.kind === kind) && (!mine || x.owner_id === user.id)); return view === "mes" ? <Calendar month={month} items={l} dayOf={(x) => x.day} render={(x) => <Link href={K[x.kind][2](x.id)} title={[x.title, x.subtitle].filter(Boolean).join(" · ")} className={cn("block truncate rounded-r border-l-2 bg-raised px-1.5 py-1 text-xs hover:text-gold-ink", K[x.kind][3], x.done && "text-muted line-through")}>{hour(x.at)} {x.title}</Link>} /> : !l.length ? <Card><Empty title="Nada nos próximos 30 dias" /></Card> : <Card><ul className="divide-y">{l.map((x) => <li key={x.kind + x.id}><Link href={K[x.kind][2](x.id)} className="flex items-center gap-4 px-5 py-3 text-sm hover:bg-raised/60"><span className="w-28 shrink-0 text-muted tabular-nums">{date(x.day)} {hour(x.at)}</span><Badge tone={K[x.kind][1]}>{K[x.kind][0]}</Badge><span className={cn("min-w-0 flex-1 truncate", x.done && "text-muted line-through")}>{x.title}{x.subtitle && <span className="text-muted"> · {x.subtitle}</span>}</span></Link></li>)}</ul></Card>; }}</Await></Page>;
+}

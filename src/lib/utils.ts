@@ -8,14 +8,15 @@ const nBRL0 = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL
 const nInt = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 0 });
 const nPct = new Intl.NumberFormat("pt-BR", { style: "percent", maximumFractionDigits: 1 });
 const nDec = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
+const nDec2 = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 });
 const dash = "—";
-export const brl = (v?: number | null) => (v == null ? dash : nBRL.format(v));
-export const brl0 = (v?: number | null) => (v == null ? dash : nBRL0.format(v));
-export const compactBrl = (v: number) => (Math.abs(v) >= 1000 ? `R$ ${nDec.format(v / 1000)} mil` : nBRL0.format(v));
+export const brl = (v?: number | null) => (v == null ? dash : nBRL.format(v + 0));
+export const brl0 = (v?: number | null) => (v == null ? dash : nBRL0.format(v + 0));
+export const compactBrl = (v: number) => (Math.abs(v) >= 1000 ? `R$\u00a0${nDec.format(v / 1000)}\u00a0mil` : nBRL0.format(v));
 export function fmt(v: number | string | null | undefined, f?: string) {
   if (v == null) return dash;
   if (typeof v === "string") return /^\d{4}-\d{2}-\d{2}$/.test(v) ? date(v) : v;
-  return f === "brl" ? nBRL.format(v) : f === "pct" ? nPct.format(v) : f === "months" ? `${nDec.format(v)} meses` : nInt.format(v);
+  return f === "brl" ? nBRL.format(v) : f === "pct" ? nPct.format(v) : f === "pct2" ? `${nDec2.format(v * 100)}%` : f === "months" ? `${nDec.format(v)} meses` : f === "months_h" ? `${nDec.format(v)}h` : f === "x" ? nDec2.format(v) : nInt.format(v);
 }
 export const date = (v?: string | null) => (v ? (/^\d{4}-\d{2}-\d{2}$/.test(v) ? v.split("-").reverse().join("/") : new Date(v).toLocaleDateString("pt-BR", { timeZone: TZ })) : dash);
 export const datetime = (v?: string | null) => (v ? new Date(v).toLocaleString("pt-BR", { timeZone: TZ, day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).replace(",", "") : dash);
@@ -41,3 +42,10 @@ export function downloadCsv(name: string, head: string[], rows: unknown[][]) {
 export function download(name: string, blob: Blob) {
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
+
+export const hours = (min?: number | null) => (min == null ? dash : `${Math.floor(min / 60)}h${min % 60 ? String(Math.round(min % 60)).padStart(2, "0") : ""}`);
+export const monthStart = (d = today()) => d.slice(0, 7) + "-01";
+export const addMonths = (d: string, n: number) => { const [y, m] = d.split("-").map(Number); const x = new Date(Date.UTC(y, m - 1 + n, 1)); return x.toISOString().slice(0, 10); };
+export const monthEnd = (d: string) => addDays(addMonths(d, 1), -1);
+export const monthsIn = (from: string, to: string) => { const l: string[] = []; for (let m = monthStart(from); m <= to; m = addMonths(m, 1)) l.push(m.slice(0, 7)); return l; };
+export const pct = (v?: number | null) => (v == null ? dash : nPct.format(v));

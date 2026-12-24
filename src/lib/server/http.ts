@@ -21,6 +21,11 @@ const constraints: Record<string, string> = {
   contract_services_contract_id_service_id_key: "Este serviço já está no contrato.",
   contract_services_organization_id_service_id_fkey: "Este serviço está vinculado a contratos. Marque-o como inativo em vez de excluir.",
   organization_members_organization_id_user_id_key: "Esta pessoa já faz parte da equipe.",
+  financial_categories_organization_id_kind_name_key: "Já existe uma categoria com este nome.", cost_centers_organization_id_name_key: "Já existe um centro de custo com este nome.",
+  financial_transactions_organization_id_category_id_fkey: "Esta categoria tem lançamentos. Marque-a como inativa em vez de excluir.", recurring_transactions_organization_id_category_id_fkey: "Esta categoria é usada em recorrências. Marque-a como inativa.",
+  opportunities_organization_id_stage_id_fkey: "Há oportunidades neste estágio. Mova-as antes de excluir.", performance_metrics_client_id_day_platform_campaign_key: "Já existe um lançamento para este cliente, dia, plataforma e campanha.",
+  performance_targets_client_id_metric_key: "Este indicador já tem meta.", media_budgets_client_id_month_platform_key: "Já existe verba planejada para este mês e plataforma.", cost_allocations_transaction_id_client_id_key: "Este cliente já está no rateio.",
+  financial_categories_check: "O grupo do DRE não combina com o tipo da categoria.", tasks_check1: "Tarefas que se repetem precisam de prazo.", portal_access_organization_id_user_id_client_id_key: "Esta pessoa já acessa este cliente.",
   saved_filters_organization_id_user_id_module_name_key: "Já existe um filtro com este nome.",
 };
 

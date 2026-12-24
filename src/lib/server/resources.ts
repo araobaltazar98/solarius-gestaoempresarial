@@ -3,10 +3,10 @@ import { schemas, type Resource } from "../domain";
 import { HttpError, isUuid } from "./http";
 import type { Q } from "./db";
 
-type Def = { from: string; select: string; order: string; filters?: string[]; where?: string; ops?: string };
+type Def = { range?: string; from: string; select: string; order: string; filters?: string[]; where?: string; ops?: string };
 // t = tabela principal. ops: c(riar) u(pdate) d(elete). Toda consulta passa por RLS.
 const owner = "left join profiles p on p.id = t.owner_id";
-const DEFS: Record<Resource | "contract_versions" | "audit_logs" | "documents", Def> = {
+const DEFS: Record<Resource | "contract_versions" | "audit_logs" | "documents" | "health" | "health_scores" | "alerts" | "notifications" | "integrations" | "api_tokens" | "webhooks" | "webhook_deliveries" | "automation_runs" | "ai_conversations" | "meeting_summaries", Def> = {
   clients: { from: `clients t ${owner} left join lateral (select sum(k.monthly_amount) fee, min(k.start_date) since from contracts_view k where k.client_id = t.id and k.status = 'ativo' and k.effective_status <> 'vencido') k on true`, select: "t.*, p.name owner_name, k.fee monthly_fee", order: "t.trade_name", filters: ["status", "niche", "owner_id"], ops: "cu" },
   client_contacts: { from: "client_contacts t", select: "t.*", order: "t.is_decision_maker desc, t.name", filters: ["client_id"], ops: "cud" },
   client_business_metrics: { from: "client_business_metrics t", select: "t.*", order: "t.month desc", filters: ["client_id"], ops: "cud" },
@@ -23,8 +23,40 @@ const DEFS: Record<Resource | "contract_versions" | "audit_logs" | "documents", 
   task_comments: { from: "task_comments t left join profiles p on p.id = t.created_by", select: "t.*, p.name author", order: "t.created_at", filters: ["task_id"], ops: "cd" },
   meetings: { from: `meetings t join clients c on c.id = t.client_id ${owner}`, select: "t.*, c.trade_name client_name, p.name owner_name, (select count(*) from meeting_transcripts x where x.meeting_id = t.id) transcripts", order: "t.starts_at desc", filters: ["client_id", "status"], ops: "cud" },
   meeting_transcripts: { from: "meeting_transcripts t left join profiles p on p.id = t.created_by", select: "t.*, p.name author", order: "t.created_at desc", filters: ["meeting_id"], ops: "cd" },
-  documents: { from: "documents t left join clients c on c.id = t.client_id left join profiles p on p.id = t.created_by", select: "t.id, t.client_id, t.contract_id, t.meeting_id, t.task_id, t.name, t.category, t.mime_type, t.size_bytes, t.created_at, c.trade_name client_name, p.name author", order: "t.created_at desc", filters: ["client_id", "contract_id", "meeting_id", "task_id", "category"], where: "t.category <> 'logo'" },
+  documents: { from: "documents t left join clients c on c.id = t.client_id left join profiles p on p.id = t.created_by", select: "t.id, t.client_id, t.contract_id, t.meeting_id, t.task_id, t.work_task_id, t.transaction_id, t.shared_with_client, t.name, t.category, t.mime_type, t.size_bytes, t.created_at, c.trade_name client_name, p.name author", order: "t.created_at desc", filters: ["client_id", "contract_id", "meeting_id", "task_id", "work_task_id", "transaction_id", "category"], where: "t.category <> 'logo'" },
   saved_filters: { from: "saved_filters t", select: "t.*", order: "t.name", filters: ["module"], ops: "cd" },
+  cost_centers: { from: "cost_centers t", select: "t.*", order: "t.name", ops: "cud" },
+  financial_categories: { from: "financial_categories t", select: "t.*", order: "t.kind desc, t.name", ops: "cud" },
+  financial_transactions: { from: "transactions_view t", select: "t.*, (select coalesce(sum(pct), 0) from cost_allocations a where a.transaction_id = t.id) allocated", order: "t.due_on, t.created_at", filters: ["client_id", "contract_id", "kind", "status"], range: "due_on", ops: "cud" },
+  recurring_transactions: { from: "recurring_transactions t join financial_categories g on g.id = t.category_id left join clients c on c.id = t.client_id", select: "t.*, g.name category_name, c.trade_name client_name", order: "t.description", ops: "cud" },
+  cost_allocations: { from: "cost_allocations t join clients c on c.id = t.client_id", select: "t.*, c.trade_name client_name", order: "c.trade_name", filters: ["transaction_id"], ops: "cud" },
+  member_costs: { from: "member_costs t", select: "t.*", order: "t.updated_at", ops: "cud" },
+  projects: { from: `projects t ${owner} left join clients c on c.id = t.client_id`, select: "t.*, p.name owner_name, c.trade_name client_name, (select count(*) from tasks k where k.project_id = t.id and k.status <> 'cancelada') tasks, (select count(*) from tasks k where k.project_id = t.id and k.status = 'concluida') done, (select coalesce(sum(minutes), 0) from time_entries e where e.project_id = t.id) minutes", order: "(t.status = 'ativo') desc, t.due_on nulls last, t.name", filters: ["client_id", "status"], ops: "cud" },
+  tasks: { from: "tasks t left join profiles p on p.id = t.assignee_id left join profiles ap on ap.id = t.approved_by left join clients c on c.id = t.client_id left join projects j on j.id = t.project_id", select: "t.*, p.name assignee_name, ap.name approver_name, c.trade_name client_name, j.name project_name, (select count(*) from work_comments x where x.task_id = t.id) comments, (select coalesce(sum(minutes), 0) from time_entries e where e.task_id = t.id) minutes, (select count(*) from tasks s where s.parent_id = t.id) subtasks, (select count(*) from tasks s where s.parent_id = t.id and s.status = 'concluida') subtasks_done", order: "t.due_on nulls last, t.created_at", filters: ["client_id", "project_id", "parent_id", "assignee_id", "status"], ops: "cud" },
+  work_comments: { from: "work_comments t left join profiles p on p.id = t.created_by", select: "t.*, p.name author", order: "t.created_at", filters: ["task_id"], ops: "cd" },
+  time_entries: { from: "time_entries t left join profiles p on p.id = t.user_id left join clients c on c.id = t.client_id left join projects j on j.id = t.project_id left join tasks k on k.id = t.task_id left join services s on s.id = t.service_id", select: "t.*, p.name user_name, c.trade_name client_name, j.name project_name, k.title task_title, s.name service_name", order: "t.worked_on desc, t.created_at desc", filters: ["client_id", "project_id", "task_id", "user_id"], range: "worked_on", ops: "cud" },
+  pipeline_stages: { from: "pipeline_stages t", select: "t.*", order: "(t.kind <> 'aberto'), t.position, t.created_at", ops: "cud" },
+  opportunities: { from: `opportunities t ${owner} join pipeline_stages s on s.id = t.stage_id`, select: "t.*, p.name owner_name, s.name stage_name, s.kind stage_kind, (select count(*) from proposals x where x.opportunity_id = t.id) proposals", order: "t.next_action_on nulls last, t.created_at desc", filters: ["stage_id", "owner_id"], ops: "cud" },
+  proposals: { from: "proposals t join opportunities o on o.id = t.opportunity_id", select: "t.*, o.company, o.decision_maker", order: "t.created_at desc", filters: ["opportunity_id", "status"], ops: "cud" },
+  media_budgets: { from: "media_budgets t join clients c on c.id = t.client_id", select: "t.*, c.trade_name client_name", order: "t.month desc, t.platform", filters: ["client_id"], range: "month", ops: "cud" },
+  performance_metrics: { from: "performance_metrics t join clients c on c.id = t.client_id", select: "t.*, c.trade_name client_name", order: "t.day desc, t.platform, t.campaign", filters: ["client_id", "platform", "source"], range: "day", ops: "cud" },
+  performance_targets: { from: "performance_targets t", select: "t.*", order: "t.metric", filters: ["client_id"], ops: "cud" },
+  satisfaction_surveys: { from: "satisfaction_surveys t join clients c on c.id = t.client_id", select: "t.id, t.client_id, t.kind, t.score, t.comment, t.respondent, t.status, t.expires_at, t.answered_at, t.created_at, c.trade_name client_name, case when t.status = 'enviada' then t.token end token", order: "coalesce(t.answered_at, t.created_at) desc", filters: ["client_id", "status"], ops: "cd" },
+  health_assessments: { from: "health_assessments t left join profiles p on p.id = t.created_by", select: "t.*, p.name author", order: "t.created_at desc", filters: ["client_id"], ops: "cd" },
+  health: { from: "health_view t left join profiles p on p.id = t.owner_id", select: "t.*, p.name owner_name", order: "t.score nulls last, t.trade_name" },
+  health_scores: { from: "health_scores t", select: "t.*", order: "t.day", filters: ["client_id"] },
+  retention_plans: { from: `retention_plans t ${owner} join clients c on c.id = t.client_id`, select: "t.*, p.name owner_name, c.trade_name client_name", order: "(t.status = 'aberto') desc, t.due_on nulls last", filters: ["client_id", "status"], ops: "cud" },
+  alerts: { from: "alerts t", select: "t.*", order: "(t.severity = 'critico') desc, t.created_at desc", filters: ["status", "kind", "client_id"] },
+  notifications: { from: "notifications t", select: "t.*", order: "t.created_at desc" },
+  integrations: { from: "integrations t", select: "t.id, t.provider, t.status, t.config, t.last_checked_at, t.last_error, t.updated_at", order: "t.provider", ops: "d" },
+  api_tokens: { from: "api_tokens t left join profiles p on p.id = t.created_by", select: "t.id, t.name, t.hint, t.scopes, t.last_used_at, t.revoked_at, t.created_at, p.name author", order: "t.created_at desc", ops: "d" },
+  webhooks: { from: "webhooks t", select: "t.id, t.name, t.url, t.events, t.is_active, t.created_at", order: "t.created_at desc", ops: "d" },
+  webhook_deliveries: { from: "webhook_deliveries t", select: "t.id, t.webhook_id, t.event, t.status, t.attempts, t.response_code, t.error, t.created_at", order: "t.created_at desc", filters: ["webhook_id"] },
+  automations: { from: "automations t", select: "t.*, (select count(*) from automation_runs r where r.automation_id = t.id and r.status = 'ok') runs, (select max(created_at) from automation_runs r where r.automation_id = t.id) last_run", order: "t.name", ops: "cud" },
+  automation_runs: { from: "automation_runs t join automations a on a.id = t.automation_id", select: "t.*, a.name automation", order: "t.created_at desc", filters: ["automation_id"] },
+  portal_access: { from: "portal_access t join clients c on c.id = t.client_id", select: "t.*, c.trade_name client_name", order: "c.trade_name", filters: ["user_id"], ops: "cd" },
+  ai_conversations: { from: "ai_conversations t", select: "t.*", order: "t.updated_at desc", ops: "d" },
+  meeting_summaries: { from: "meeting_summaries t", select: "t.*", order: "t.created_at desc", filters: ["meeting_id"], ops: "d" },
   audit_logs: { from: "audit_logs t left join profiles p on p.id = t.actor_id", select: "t.*, p.name actor", order: "t.created_at desc, t.id desc", filters: ["entity", "action", "actor_id"] },
 };
 type Name = keyof typeof DEFS;
@@ -47,6 +79,11 @@ export async function list(q: Q, org: string, name: string, sp: URLSearchParams)
     if (f.endsWith("_id") && !isUuid(v)) throw new HttpError(422, "Filtro inválido.");
     params.push(v); where.push(`t.${f} = $${params.length}`);
   }
+  if (d.range) for (const [k, op] of [["from", ">="], ["to", "<="]] as const) {
+    const v = sp.get(k); if (!v) continue;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) throw new HttpError(422, "Período inválido.");
+    params.push(v); where.push(`t.${d.range} ${op} $${params.length}`);
+  }
   const limit = Math.min(Math.max(Number(sp.get("limit")) || 5000, 1), 5000);
   const offset = Math.max(Number(sp.get("offset")) || 0, 0);
   return q(`select ${d.select} from ${d.from} where ${where.join(" and ")} order by ${d.order} limit ${Math.floor(limit)} offset ${Math.floor(offset)}`, params);
@@ -58,11 +95,13 @@ export async function get(q: Q, org: string, name: string, id: string) {
   if (!row) throw missing();
   return row;
 }
+const JSON_COLS = new Set(["items", "conditions"]);
+const param = (c: string, v: unknown) => (JSON_COLS.has(c) ? JSON.stringify(v) : v);
 export async function create(q: Q, org: string, name: string, body: unknown) {
   def(name, "c");
   const v = { organization_id: org, ...(schemas[name as Resource].parse(body) as object) } as Record<string, unknown>;
   const cols = Object.keys(v).filter((k) => v[k] !== undefined);
-  const [row] = await q(`insert into ${name}(${cols.join(",")}) values(${cols.map((_, i) => "$" + (i + 1)).join(",")}) returning id`, cols.map((c) => v[c]));
+  const [row] = await q(`insert into ${name}(${cols.join(",")}) values(${cols.map((_, i) => "$" + (i + 1)).join(",")}) returning id`, cols.map((c) => param(c, v[c])));
   return row;
 }
 export async function update(q: Q, org: string, name: string, id: string, body: any) {
@@ -74,7 +113,7 @@ export async function update(q: Q, org: string, name: string, id: string, body: 
   if (name === "contracts") for (const k of ["change_effective_on", "change_kind", "change_note"]) v[k] ??= null;
   const cols = Object.keys(v);
   if (!cols.length) throw new HttpError(422, "Nada para salvar.");
-  const rows = await q(`update ${name} set ${cols.map((c, i) => `${c} = $${i + 3}`).join(", ")} where organization_id = $1 and id = $2 returning id`, [org, id, ...cols.map((c) => v[c])]);
+  const rows = await q(`update ${name} set ${cols.map((c, i) => `${c} = $${i + 3}`).join(", ")} where organization_id = $1 and id = $2 returning id`, [org, id, ...cols.map((c) => param(c, v[c]))]);
   if (!rows.length) throw missing();
   return rows[0];
 }

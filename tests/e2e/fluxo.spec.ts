@@ -19,7 +19,7 @@ test.beforeAll(async ({ browser }) => { page = await browser.newPage(); watch(pa
 
 test("primeiro acesso exige o código e cria a empresa", async () => {
   await page.goto("/"); await expect(page).toHaveURL(/setup/); await snap(page, "01-setup");
-  const fill = async (code: string) => { for (const [l, v] of [["Código de instalação", code], ["Nome da empresa", "Agência Teste"], ["Seu nome", "Arão Teste"], ["E-mail", "dono@teste.com"], ["Senha (mínimo", pass], ["Repita a senha", pass]]) await page.getByLabel(l).fill(v); await page.getByRole("button", { name: "Criar empresa" }).click(); };
+  const fill = async (code: string) => { for (const [l, v] of [["Código de instalação", code], ["Nome da empresa", "Agência Teste"], ["Seu nome", "Arão Teste"], ["E-mail", "dono@teste.com"], ["Senha (mínimo", pass], ["Repita a senha", pass]]) await page.getByLabel(l).fill(v); await page.getByLabel("Incluir 4 clientes de teste").uncheck(); await page.getByRole("button", { name: "Criar empresa" }).click(); };
   await fill("ERRADO"); await expect(page.getByRole("alert").first()).toContainText("incorreto");
   await fill(readFileSync(process.env.SETUP_CODE_FILE!, "utf8").trim());
   await expect(page.getByText("Seu dashboard começa pelo primeiro cliente")).toBeVisible(); await snap(page, "02-vazio");

@@ -5,8 +5,8 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 import { api, setApiOrg } from "@/lib/api";
 import { Failure, Skeleton } from "./ui";
 
-export type Org = { id: string; name: string; is_demo: boolean; settings: { contract_alert_days: number[] }; role_key: string; role_name: string; permissions: string[] };
-export type Me = { user: { id: string; name: string; email: string; twoFactorEnabled: boolean }; orgs: Org[]; smtp: boolean };
+export type Org = { id: string; name: string; is_demo: boolean; settings: { contract_alert_days: number[]; brand?: { name: string; accent: string }; allocation_method?: string; auto_billing?: boolean; transcript_retention_months?: number; health?: Record<string, number>; niche_metrics?: Record<string, string[]> }; test_clients: number; subscription: { plan_key: string; plan: string; status: string; trial_ends_on: string | null; max_clients: number | null; max_members: number | null } | null; role_key: string; role_name: string; permissions: string[] };
+export type Me = { user: { id: string; name: string; email: string; twoFactorEnabled: boolean }; orgs: Org[]; smtp: boolean; platformAdmin: boolean };
 type S = Me & { org: Org; can: (p: string) => boolean; owner: boolean; switchOrg: (id: string) => void };
 const Ctx = createContext<S | null>(null);
 export const useSession = () => useContext(Ctx)!;
@@ -27,5 +27,5 @@ export function SessionProvider({ children, none }: { children: ReactNode; none:
   if (q.error) return <Failure error={q.error} retry={() => q.refetch()} />;
   if (!q.data) return <div className="p-8"><Skeleton className="h-10 w-60" /></div>;
   if (!value) return <>{none}</>;
-  return <Ctx.Provider value={value}><div key={org!.id} className="contents">{children}</div></Ctx.Provider>;
+  return <Ctx.Provider value={value}><div key={org!.id} className="contents" style={org!.settings.brand?.accent ? ({ "--gold": org!.settings.brand.accent } as React.CSSProperties) : undefined}>{children}</div></Ctx.Provider>;
 }

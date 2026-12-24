@@ -16,6 +16,7 @@ const numeric = ["money", "number", "percent"];
 const toForm = (f: Field, v: any) => {
   if (f.type === "check") return !!v;
   if (v == null) return f.type === "platforms" ? {} : "";
+  if (f.name === "minutes") return `${Math.floor(Number(v) / 60)}:${String(Number(v) % 60).padStart(2, "0")}`;
   if (f.type === "money") return Number(v).toLocaleString("pt-BR", { minimumFractionDigits: 2 });
   if (numeric.includes(f.type!)) return String(v).replace(".", ",");
   if (f.type === "datetime") return toLocalInput(v);
@@ -45,7 +46,7 @@ export function FormSheet({ open, onClose, title, description, fields, schema, i
   const values = watch();
   const close = () => (isDirty && !act.isPending ? confirm({ title: "Descartar alterações?", body: "O que você digitou será perdido.", action: "Descartar", run: () => { reset(defaults); onClose(); } }) : onClose());
   const send = handleSubmit(async (v) => {
-    const visible = Object.fromEntries(Object.entries(v).filter(([k]) => { const f = fields.find((x) => x.name === k); return !f?.when || f.when(values); }));
+    const visible = Object.fromEntries(Object.entries(v).filter(([k]) => { const fs = fields.filter((x) => x.name === k); return !fs.length || fs.some((f) => !f.when || f.when(values)); }));
     try { await act.mutateAsync({ ...visible, ...fixed }); reset(v); onClose(); }
     catch (e) { const er = e as ApiError; Object.entries(er.fields ?? {}).forEach(([k, m]) => names.includes(k) && setError(k, { message: m })); setError("root", { message: er.message }); }
   });

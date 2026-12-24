@@ -1,0 +1,9 @@
+"use client";
+import { useState } from "react";
+import { addDays, addMonths, monthEnd, monthStart, today } from "@/lib/utils";
+export type Range = { from: string; to: string };
+type P = [string, string, () => Range];
+const m = (n: number, len = 1): Range => { const f = addMonths(monthStart(), n); return { from: f, to: monthEnd(addMonths(f, len - 1)) }; };
+export const PAST: P[] = [["mes", "Mês atual", () => m(0)], ["ant", "Mês anterior", () => m(-1)], ["3m", "Últimos 3 meses", () => m(-2, 3)], ["6m", "Últimos 6 meses", () => m(-5, 6)], ["ano", "Ano atual", () => ({ from: today().slice(0, 4) + "-01-01", to: today().slice(0, 4) + "-12-31" })]];
+export const DAYS: P[] = [["7", "Últimos 7 dias", () => ({ from: addDays(today(), -7), to: addDays(today(), -1) })], ["15", "Últimos 15 dias", () => ({ from: addDays(today(), -15), to: addDays(today(), -1) })], ["30", "Últimos 30 dias", () => ({ from: addDays(today(), -30), to: addDays(today(), -1) })], ["mes", "Mês atual", () => ({ from: monthStart(), to: today() })], ["ant", "Mês anterior", () => m(-1)]];
+export function usePeriod(list: P[], initial: string) { const [key, setKey] = useState(initial); const [r, setR] = useState<Range>(() => list.find((x) => x[0] === initial)![2]()); return { ...r, key, valid: !!r.from && !!r.to && r.from <= r.to, el: <><select aria-label="Período" className="field w-auto" value={key} onChange={(e) => { setKey(e.target.value); const p = list.find((x) => x[0] === e.target.value); if (p) setR(p[2]()); }}>{list.map(([k, l]) => <option key={k} value={k}>{l}</option>)}<option value="x">Personalizado</option></select>{key === "x" && <><input type="date" aria-label="De" className="field w-auto" value={r.from} onChange={(e) => setR({ ...r, from: e.target.value })} /><input type="date" aria-label="Até" className="field w-auto" value={r.to} onChange={(e) => setR({ ...r, to: e.target.value })} /></>}</> }; }

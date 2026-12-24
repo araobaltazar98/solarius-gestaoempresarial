@@ -1,5 +1,10 @@
 import { z } from "zod";
 import { SUGGESTED_SERVICES } from "@/lib/suggested";
+import { ALLOCATION, HEALTH } from "@/lib/domain";
+import { METRICS } from "@/lib/perf";
+import { CAPACITY } from "@/lib/server/ai";
+import { token } from "@/lib/server/crypto";
+import { syncMeta } from "@/lib/server/meta";
 import { dropFile } from "@/lib/server/files";
 import { HttpError, route } from "@/lib/server/http";
 import type { Q } from "@/lib/server/db";
@@ -8,7 +13,43 @@ export const dynamic = "force-dynamic";
 const nul = <T extends z.ZodType>(t: T) => z.preprocess((v) => (v === "" || v === undefined ? null : v), t.nullable());
 const id = nul(z.uuid());
 type Fn = { schema: z.ZodType; run: (q: Q, org: string, v: any, after: (() => Promise<unknown>)[]) => Promise<unknown> };
+const period = z.object({ from: z.iso.date("Período inválido."), to: z.iso.date("Período inválido.") }).refine((v) => v.from <= v.to, "A data inicial deve vir antes da final.");
+const pct = z.number().min(0).max(100);
+const settings = z.object({
+  allocation_method: z.enum(ALLOCATION.map((a) => a.value) as [string, ...string[]]), auto_billing: z.boolean(), transcript_retention_months: z.number().int().min(0).max(120),
+  health: z.object({ ...Object.fromEntries(HEALTH.map((h) => [h.value, pct])), min_coverage: pct }).refine((h: any) => HEALTH.reduce((t, x) => t + h[x.value], 0) === 100, "Os pesos precisam somar 100%."),
+  niche_metrics: z.record(z.string().max(80), z.array(z.enum(METRICS.map((m) => m.key) as [string, ...string[]])).min(1, "Escolha ao menos um indicador.").max(METRICS.length)),
+  brand: z.object({ name: z.string().trim().max(60), accent: z.string().regex(/^#[0-9a-f]{6}$/i, "Cor inválida.") }),
+}).partial();
+const perm = async (q: Q, org: string, p: string) => { if (!(await q("select app.has_perm($1,$2) ok", [org, p]))[0].ok) throw new HttpError(403, "Você não tem permissão para esta ação."); };
 const fns: Record<string, Fn> = {
+  dre: { schema: z.object({ from: z.iso.date(), to: z.iso.date(), basis: z.enum(["competencia", "caixa"]) }), run: async (q, org, v) => { await perm(q, org, "finance.read"); return q("select * from dre_facts($1,$2,$3,$4)", [org, v.from, v.to, v.basis]); } },
+  cash_flow: { schema: period, run: async (q, org, v) => { await perm(q, org, "finance.read"); return q("select day::text, realized_in, realized_out, expected_in, expected_out, media_in, media_out from cash_flow($1,$2,$3)", [org, v.from, v.to]); } },
+  finance_summary: { schema: period, run: async (q, org, v) => (await q("select finance_summary($1,$2,$3) f", [org, v.from, v.to]))[0].f },
+  profitability: { schema: period, run: async (q, org, v) => (await q("select profitability_facts($1,$2,$3) f", [org, v.from, v.to]))[0].f },
+  generate_month: { schema: z.object({ month: z.iso.date() }), run: async (q, org, v) => (await q("select generate_month($1,$2) created", [org, v.month]))[0] },
+  bulk_pay: { schema: z.object({ ids: z.array(z.uuid()).min(1).max(200), paid_on: z.iso.date() }), run: async (q, org, v) => ({ updated: (await q("update financial_transactions set status = 'pago', paid_on = $3 where organization_id = $1 and id = any($2) and status = 'aberto' returning id", [org, v.ids, v.paid_on])).length }) },
+  agenda: { schema: period, run: (q, org, v) => q("select kind, id, day::text, at, title, subtitle, done, owner_id from agenda($1,$2,$3) order by day, at nulls last, title", [org, v.from, v.to]) },
+  approve_task: { schema: z.object({ id: z.uuid() }), run: async (q, org, v) => { await q("select approve_task($1,$2)", [org, v.id]); } },
+  convert_opportunity: { schema: z.object({ id: z.uuid(), template_id: id, start: nul(z.iso.date()) }), run: async (q, org, v) => (await q("select convert_opportunity($1,$2,$3,$4) id", [org, v.id, v.template_id, v.start]))[0] },
+  capacity: { schema: z.any(), run: async (q, org) => { await perm(q, org, "tasks.read"); return q(CAPACITY, [org]); } },
+  performance: { schema: z.object({ from: z.iso.date(), to: z.iso.date(), client_id: id, platform: nul(z.string().max(20)) }), run: async (q, org, v) => { await perm(q, org, "performance.read"); return q("select * from performance_rows($1,$2,$3,$4,$5)", [org, v.from, v.to, v.client_id, v.platform]); } },
+  refresh_health: { schema: z.object({ client_id: id }), run: async (q, org, v) => { await q("select refresh_health($1,$2)", [org, v.client_id]); } },
+  refresh_alerts: { schema: z.any(), run: async (q, org) => { await q("select refresh_alerts($1)", [org]); } },
+  set_alert: { schema: z.object({ id: z.uuid(), status: z.enum(["aberto", "ignorado"]) }), run: async (q, org, v) => { if (!(await q("update alerts set status = $3, closed_at = case when $3 = 'ignorado' then now() end where id = $1 and organization_id = $2 and status <> 'resolvido' returning id", [v.id, org, v.status])).length) throw new HttpError(404, "Alerta não encontrado."); } },
+  read_notifications: { schema: z.object({ id }), run: async (q, org, v) => { await q("update notifications set read_at = now() where organization_id = $1 and read_at is null and ($2::uuid is null or id = $2)", [org, v.id]); } },
+  survey_link: { schema: z.object({ client_id: z.uuid("Selecione o cliente."), kind: z.enum(["nps", "csat"]), respondent: nul(z.string().trim().max(160)) }), run: async (q, org, v) => { const t = token(""); await q("insert into satisfaction_surveys(organization_id, client_id, kind, respondent, status, token, expires_at) values($1,$2,$3,$4,'enviada',$5, now() + interval '30 days')", [org, v.client_id, v.kind, v.respondent, t]); return { link: `${process.env.APP_URL}/pesquisa/${t}` }; } },
+  sync_meta: { schema: z.object({ days: z.number().int().min(1).max(90) }), run: async (q, org, v, after) => { await perm(q, org, "performance.write"); after.push(async () => { v.result = await syncMeta(org, v.days); }); return v; } },
+  ai_status: { schema: z.any(), run: async (q, org) => (await q("select ai_status($1) s", [org]))[0].s },
+  update_settings: { schema: settings, run: async (q, org, v) => { if (!(await q("update organizations set settings = settings || $2::jsonb where id = $1 returning id", [org, JSON.stringify(v)])).length) throw new HttpError(403, "Você não tem permissão para esta ação."); } },
+  set_hours: { schema: z.object({ user_id: z.uuid(), weekly_hours: z.number().min(0).max(80) }), run: async (q, org, v) => { if (!(await q("update organization_members set weekly_hours = $3 where organization_id = $1 and user_id = $2 returning id", [org, v.user_id, v.weekly_hours])).length) throw new HttpError(403, "Você não tem permissão para esta ação."); } },
+  test_clients: { schema: z.any(), run: async (q, org) => { await q("select create_test_clients($1)", [org]); } },
+  delete_test_clients: { schema: z.any(), run: async (q, org, _v, after) => { const [{ f }] = await q("select delete_test_clients($1) f", [org]); after.push(...(f as string[]).map((p) => () => dropFile(p))); } },
+  portal: { schema: z.object({ client_id: id, days: z.number().int().min(7).max(180) }), run: async (q, org, v) => (await q("select portal_data($1,$2,$3) d", [org, v.client_id, v.days]))[0].d },
+  portal_task: { schema: z.object({ id: z.uuid(), done: z.boolean() }), run: async (q, org, v) => { await q("select portal_complete_task($1,$2,$3)", [org, v.id, v.done]); } },
+  platform: { schema: z.any(), run: async (q) => (await q("select platform_overview() o"))[0].o },
+  platform_subscription: { schema: z.object({ org: z.uuid(), plan_key: z.string().max(40), status: z.enum(["teste", "ativa", "suspensa", "cancelada"]), trial_ends_on: nul(z.iso.date()), renews_on: nul(z.iso.date()), price_monthly: nul(z.number().min(0).max(999999)), notes: nul(z.string().max(1000)) }), run: async (q, _o, { org, ...p }) => { await q("select platform_set_subscription($1,$2)", [org, p]); } },
+  platform_plan: { schema: z.object({ key: z.string().max(40), name: z.string().trim().min(2, "Dê um nome ao plano.").max(60), price_monthly: nul(z.number().min(0)), max_clients: nul(z.number().int().min(1)), max_members: nul(z.number().int().min(1)), max_ai_messages: nul(z.number().int().min(0)), max_storage_mb: nul(z.number().int().min(1)) }), run: async (q, _o, v) => { await q("select platform_set_plan($1)", [v]); } },
   dashboard: {
     schema: z.object({ from: z.iso.date(), to: z.iso.date(), niche: nul(z.string().max(80)), owner_id: id, service_id: id, client_id: id, status: nul(z.string().max(20)) }).refine((v) => v.from <= v.to, "A data inicial deve vir antes da final."),
     run: async (q, org, v) => (await q("select dashboard_facts($1,$2,$3,$4,$5,$6,$7,$8) f", [org, v.from, v.to, v.niche, v.owner_id, v.service_id, v.client_id, v.status]))[0].f,
@@ -52,6 +93,7 @@ export const POST = route(async ({ db, org, params, json }) => {
   const v = f.schema.parse(await json());
   const after: (() => Promise<unknown>)[] = [];
   const out = await db((q) => f.run(q, org, v, after));
+  if (params.name === "sync_meta") { await after[0](); return (out as any).result; }
   await Promise.allSettled(after.map((x) => x())); // arquivos só saem do disco depois do commit
   return out;
 });

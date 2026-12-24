@@ -35,3 +35,14 @@
 .anim-fade { animation: fade .15s ease-out } .anim-slide { animation: slide .18s ease-out }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important } }
 @media (max-width: 640px) { .field { font-size: 16px } }
+
+@media print {
+  aside, header.sticky, [data-sonner-toaster] { display: none !important }
+  main#conteudo ~ *, .no-print { display: none !important }
+  body { background: #fff !important; color: #000 }
+  #conteudo > div { max-width: none; padding: 0 }
+  .dark { --panel: #fff; --bg: #fff; --ink: #000; --muted: #555; --line: #ddd; --raised: #f4f4f4 }
+}
+
+/* Rótulos só para leitor de tela dentro de tabelas roláveis não podem alargar a página */
+.overflow-x-auto { position: relative }

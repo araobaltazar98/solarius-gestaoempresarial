@@ -2,28 +2,31 @@
 import { Command } from "cmdk";
 import * as Dialog from "@radix-ui/react-dialog";
 import { useQuery } from "@tanstack/react-query";
-import { Building2, CalendarDays, Check, ChevronsUpDown, ClipboardCheck, FileText, FolderOpen, History, LayoutDashboard, LogOut, Menu, Moon, PanelLeft, Plus, Search, Settings, Sun, Tags, User, UserCog, Users, type LucideIcon } from "lucide-react";
+import { BarChart3, Bell, BellRing, Bot, Building2, CalendarCheck, CalendarDays, CircleDollarSign, Clock, FolderKanban, Gauge, Handshake, HeartPulse, KanbanSquare, ListTodo, Plug, Receipt, ScrollText, ShieldCheck, TrendingUp, Workflow, Check, ChevronsUpDown, ClipboardCheck, FileText, FolderOpen, History, LayoutDashboard, LogOut, Menu, Moon, PanelLeft, Plus, Search, Settings, Sun, Tags, User, UserCog, Users, type LucideIcon } from "lucide-react";
 import { useTheme } from "next-themes";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { currentOrg, openDocument, rpc, useAct } from "@/lib/api";
+import { api, currentOrg, openDocument, rpc, useAct } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
-import { cn } from "@/lib/utils";
+import { cn, date } from "@/lib/utils";
 import { Mark } from "./brand";
 import { SessionProvider, useSession } from "./session";
-import { Badge, Button, ConfirmProvider, Dropdown, Hint, Item, MenuLine, Modal } from "./ui";
+import { Badge, Button, ConfirmProvider, Dropdown, Hint, Item, MenuLine, Modal, Popover, useConfirm } from "./ui";
 
 type Nav = { href: string; label: string; icon: LucideIcon; perm?: string; key?: string };
 // Menu do briefing. Cada fase acrescenta aqui os módulos que passam a funcionar.
 export const NAV: { group: string; items: Nav[] }[] = [
-  { group: "Visão geral", items: [{ href: "/", label: "Dashboard", icon: LayoutDashboard, perm: "clients.read", key: "d" }] },
+  { group: "Visão geral", items: [{ href: "/", label: "Dashboard", icon: LayoutDashboard, perm: "clients.read", key: "d" }, { href: "/alertas", label: "Central de alertas", icon: BellRing, perm: "clients.read", key: "l" }, { href: "/agenda", label: "Agenda", icon: CalendarCheck, perm: "clients.read", key: "g" }] },
+  { group: "Comercial", items: [{ href: "/pipeline", label: "Pipeline", icon: KanbanSquare, perm: "pipeline.read", key: "p" }, { href: "/oportunidades", label: "Oportunidades", icon: Handshake, perm: "pipeline.read" }, { href: "/propostas", label: "Propostas", icon: ScrollText, perm: "pipeline.read" }] },
   { group: "Gestão de clientes", items: [
     { href: "/clientes", label: "Clientes", icon: Users, perm: "clients.read", key: "c" }, { href: "/onboarding", label: "Onboarding", icon: ClipboardCheck, perm: "onboarding.read", key: "o" },
     { href: "/contratos", label: "Contratos", icon: FileText, perm: "contracts.read", key: "t" }, { href: "/servicos", label: "Serviços", icon: Tags, perm: "services.read", key: "s" },
     { href: "/reunioes", label: "Reuniões", icon: CalendarDays, perm: "meetings.read", key: "r" }, { href: "/documentos", label: "Documentos", icon: FolderOpen, perm: "documents.read", key: "a" }] },
-  { group: "Gestão empresarial", items: [{ href: "/equipe", label: "Equipe", icon: UserCog, key: "e" }] },
-  { group: "Sistema", items: [{ href: "/configuracoes", label: "Configurações", icon: Settings, perm: "settings.manage" }, { href: "/historico", label: "Histórico de atividades", icon: History, perm: "audit.read", key: "h" }] },
+  { group: "Operação", items: [{ href: "/tarefas", label: "Tarefas", icon: ListTodo, perm: "tasks.read", key: "k" }, { href: "/projetos", label: "Projetos", icon: FolderKanban, perm: "tasks.read" }, { href: "/horas", label: "Horas", icon: Clock, perm: "tasks.read" }, { href: "/performance", label: "Performance", icon: TrendingUp, perm: "performance.read", key: "m" }, { href: "/sucesso", label: "Customer Success", icon: HeartPulse, perm: "success.read", key: "u" }] },
+  { group: "Gestão empresarial", items: [{ href: "/financeiro", label: "Financeiro", icon: CircleDollarSign, perm: "finance.read", key: "f" }, { href: "/dre", label: "DRE gerencial", icon: Receipt, perm: "finance.read" }, { href: "/rentabilidade", label: "Rentabilidade", icon: BarChart3, perm: "finance.read" }, { href: "/capacidade", label: "Capacidade", icon: Gauge, perm: "tasks.read" }, { href: "/equipe", label: "Equipe", icon: UserCog, key: "e" }] },
+  { group: "Inteligência", items: [{ href: "/ia", label: "Assistente de IA", icon: Bot, perm: "ai.use", key: "i" }, { href: "/relatorios", label: "Relatórios", icon: FileText, perm: "clients.read" }, { href: "/automacoes", label: "Automações", icon: Workflow, perm: "automations.manage" }] },
+  { group: "Sistema", items: [{ href: "/integracoes", label: "Integrações", icon: Plug, perm: "integrations.manage" }, { href: "/configuracoes", label: "Configurações", icon: Settings, perm: "settings.manage" }, { href: "/historico", label: "Histórico de atividades", icon: History, perm: "audit.read", key: "h" }, { href: "/admin", label: "Administração", icon: ShieldCheck, perm: "platform" }] },
 ];
 export function Shell({ children }: { children: ReactNode }) { return <ConfirmProvider><SessionProvider none={<NoOrg />}><Frame>{children}</Frame></SessionProvider></ConfirmProvider>; }
 
@@ -31,12 +34,13 @@ const signOut = async () => { await authClient.signOut(); location.href = "/logi
 const NoOrg = () => <main className="grid min-h-dvh place-items-center p-6 text-center"><div><h1 className="text-lg font-semibold">Sem acesso a nenhuma empresa</h1><p className="mt-1 text-sm text-muted">Peça a um administrador para liberar seu acesso.</p><Button className="mt-5" onClick={signOut}><LogOut />Sair</Button></div></main>;
 
 function Frame({ children }: { children: ReactNode }) {
-  const { can, org } = useSession(); const path = usePathname(); const router = useRouter();
+  const { can, org, platformAdmin } = useSession(); const external = org.role_key === "cliente_externo"; const path = usePathname(); const router = useRouter();
   const [small, setSmall] = useState(false); const [drawer, setDrawer] = useState(false); const [palette, setPalette] = useState(false);
   useEffect(() => { try { setSmall(localStorage.getItem("solarius.menu") === "1"); } catch { /* sem armazenamento */ } }, []);
   const toggle = () => { setSmall(!small); try { localStorage.setItem("solarius.menu", small ? "0" : "1"); } catch { /* idem */ } };
   useEffect(() => setDrawer(false), [path]);
-  const groups = NAV.map((g) => ({ ...g, items: g.items.filter((i) => !i.perm || can(i.perm)) })).filter((g) => g.items.length);
+  useEffect(() => { if (external && !["/portal", "/conta"].includes(path)) router.replace("/portal"); }, [external, path, router]);
+  const groups = NAV.map((g) => ({ ...g, items: external ? [] : g.items.filter((i) => (i.perm === "platform" ? platformAdmin : !i.perm || can(i.perm))) })).filter((g) => g.items.length);
   const items = groups.flatMap((g) => g.items);
   const g = useRef(0);
   useEffect(() => {
@@ -55,23 +59,30 @@ function Frame({ children }: { children: ReactNode }) {
     const link = <Link href={i.href} aria-current={on ? "page" : undefined} aria-label={mini ? i.label : undefined} className={cn("flex h-9 items-center gap-3 rounded-lg px-2.5 text-sm text-muted hover:bg-raised hover:text-ink", on && "bg-raised font-medium text-ink", mini && "justify-center px-0")}><i.icon className={cn("size-4 shrink-0", on && "text-gold-ink")} />{!mini && i.label}</Link>;
     return <li key={i.href}>{mini ? <Hint text={i.label}>{link}</Hint> : link}</li>;
   })}</ul></div>)}</nav>;
-  const brand = (mini: boolean) => <Link href="/" className={cn("flex h-14 shrink-0 items-center gap-2.5 px-5", mini && "justify-center px-0")}><Mark className="size-6" />{!mini && <span className="font-semibold tracking-tight">Solarius OS</span>}</Link>;
+  const brand = (mini: boolean) => <Link href="/" className={cn("flex h-14 shrink-0 items-center gap-2.5 px-5", mini && "justify-center px-0")}><Mark className="size-6" />{!mini && <span className="truncate font-semibold tracking-tight">{org.settings.brand?.name || "Solarius OS"}</span>}</Link>;
   return <div className="flex min-h-dvh">
     <a href="#conteudo" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-lg focus:bg-gold focus:px-3 focus:py-2 focus:text-black">Ir para o conteúdo</a>
-    <aside className={cn("sticky top-0 hidden h-dvh shrink-0 flex-col border-r bg-panel transition-[width] lg:flex", small ? "w-16" : "w-60")}>{brand(small)}{menu(small)}<div className="border-t p-3"><OrgSwitch mini={small} /></div></aside>
+    {!external && <aside className={cn("sticky top-0 hidden h-dvh shrink-0 flex-col border-r bg-panel transition-[width] lg:flex", small ? "w-16" : "w-60")}>{brand(small)}{menu(small)}<div className="border-t p-3"><OrgSwitch mini={small} /></div></aside>}
     <Dialog.Root open={drawer} onOpenChange={setDrawer}><Dialog.Portal><Dialog.Overlay className="fixed inset-0 z-40 bg-black/60" /><Dialog.Content aria-describedby={undefined} className="fixed inset-y-0 left-0 z-50 flex w-72 flex-col border-r bg-panel"><Dialog.Title className="sr-only">Menu</Dialog.Title>{brand(false)}{menu(false)}<div className="border-t p-3"><OrgSwitch /></div></Dialog.Content></Dialog.Portal></Dialog.Root>
     <div className="flex min-w-0 flex-1 flex-col">
       <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b bg-bg/90 px-3 backdrop-blur sm:px-4">
-        <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Abrir menu" onClick={() => setDrawer(true)}><Menu /></Button>
+        {external ? <span className="flex-1 truncate font-semibold">{org.settings.brand?.name || org.name}</span> : <><Button variant="ghost" size="icon" className="lg:hidden" aria-label="Abrir menu" onClick={() => setDrawer(true)}><Menu /></Button>
         <Button variant="ghost" size="icon" className="hidden lg:inline-flex" aria-label={small ? "Expandir menu" : "Recolher menu"} onClick={toggle}><PanelLeft /></Button>
-        <button onClick={() => setPalette(true)} className="flex h-9 w-full max-w-sm min-w-0 items-center gap-2 rounded-lg border bg-panel px-3 text-sm text-muted hover:border-muted/50"><Search className="size-4" /><span className="flex-1 truncate text-left">Buscar cliente, contrato, reunião…</span><kbd className="hidden text-xs sm:block">⌘K</kbd></button>
-        <div className="ml-auto flex shrink-0 items-center gap-1"><ThemeButton /><UserMenu /></div>
+        <button onClick={() => setPalette(true)} className="flex h-9 w-full max-w-sm min-w-0 items-center gap-2 rounded-lg border bg-panel px-3 text-sm text-muted hover:border-muted/50"><Search className="size-4" /><span className="flex-1 truncate text-left">Buscar cliente, contrato, reunião…</span><kbd className="hidden text-xs sm:block">⌘K</kbd></button></>}
+        <div className="ml-auto flex shrink-0 items-center gap-1">{!external && <Notifications />}<ThemeButton /><UserMenu /></div>
       </header>
-      {org.is_demo && <p className="border-b bg-gold/10 px-4 py-2 text-center text-sm text-gold-ink">Ambiente de demonstração: todos os dados são fictícios.</p>}
-      <main id="conteudo" className="flex-1">{children}</main>
+      {org.is_demo && <p className="no-print border-b bg-gold/10 px-4 py-2 text-center text-sm text-gold-ink">Ambiente de demonstração: todos os dados são fictícios.</p>}
+      {org.test_clients > 0 && !external && <TestBar />}
+      {org.subscription && !external && (org.subscription.status !== "ativa" || null) && <p className="border-b bg-warn/10 px-4 py-2 text-center text-sm text-warn">{org.subscription.status === "teste" ? `Teste gratuito até ${date(org.subscription.trial_ends_on)}. Depois disso, a empresa fica somente leitura.` : "Assinatura inativa: você pode consultar tudo, mas não alterar."}</p>}
+      <main id="conteudo" className="flex-1">{external && !["/portal", "/conta"].includes(path) ? null : children}</main>
     </div>
-    <Palette open={palette} setOpen={setPalette} items={items} />
+    {!external && <Palette open={palette} setOpen={setPalette} items={items} />}
   </div>;
+}
+function TestBar() { const { owner, org } = useSession(); const confirm = useConfirm(); const rm = useAct(() => rpc("delete_test_clients"), "Clientes de teste removidos."); return <p className="no-print flex flex-wrap items-center justify-center gap-x-3 border-b bg-gold/10 px-4 py-2 text-sm text-gold-ink"><span>Há {org.test_clients} clientes de teste nos indicadores. Só com eles, o MRR deve ser R$ 7.000,00.</span>{owner && <button className="font-medium underline" onClick={() => confirm({ title: "Remover os clientes de teste?", body: "Apaga só os clientes marcados como teste, com contratos e lançamentos. Os seus não são afetados.", action: "Remover", run: () => rm.mutateAsync(undefined) })}>Remover</button>}</p>; }
+function Notifications() {
+  const q = useQuery<any[]>({ queryKey: [currentOrg(), "notifications"], queryFn: () => api("/r/notifications?limit=30"), refetchInterval: 60_000 }); const router = useRouter(); const read = useAct((id: string | null) => rpc("read_notifications", { id })); const n = q.data?.filter((x) => !x.read_at).length ?? 0;
+  return <Popover trigger={<Button variant="ghost" size="icon" aria-label={n ? `Notificações: ${n} não lidas` : "Notificações"} className="relative"><Bell />{n > 0 && <span className="absolute top-1 right-1 grid min-w-4 place-items-center rounded-full bg-gold px-1 text-[10px] font-semibold text-black">{n}</span>}</Button>}><div className="-m-4 max-h-96 overflow-y-auto"><div className="flex items-center justify-between border-b px-4 py-2.5 text-sm font-semibold">Notificações{n > 0 && <button className="text-xs font-normal text-gold-ink hover:underline" onClick={() => read.mutate(null)}>Marcar todas como lidas</button>}</div>{q.data?.length ? <ul className="divide-y text-sm">{q.data.map((x) => <li key={x.id}><button className={cn("w-full px-4 py-2.5 text-left hover:bg-raised", x.read_at && "text-muted")} onClick={() => { if (!x.read_at) read.mutate(x.id); if (x.link) router.push(x.link); }}><span className="block font-medium">{x.title}</span><span className="block truncate text-xs text-muted">{x.body}</span></button></li>)}</ul> : <p className="p-6 text-center text-sm text-muted">Nenhuma notificação.</p>}</div></Popover>;
 }
 function ThemeButton() { const { resolvedTheme, setTheme } = useTheme(); const [m, setM] = useState(false); useEffect(() => setM(true), []); const dark = !m || resolvedTheme === "dark"; return <Button variant="ghost" size="icon" aria-label={dark ? "Usar tema claro" : "Usar tema escuro"} onClick={() => setTheme(dark ? "light" : "dark")}>{dark ? <Sun /> : <Moon />}</Button>; }
 function UserMenu() {

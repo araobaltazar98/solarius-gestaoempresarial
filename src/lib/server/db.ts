@@ -17,12 +17,15 @@ export const authPool = () => (g._auth ??= pool(process.env.AUTH_DATABASE_URL, 5
 export type Q = <T = any>(sql: string, params?: unknown[]) => Promise<T[]>;
 
 /** Transação com a identidade do usuário: o papel "authenticated" está sempre sujeito a RLS. */
-export async function withUser<T>(userId: string, fn: (q: Q) => Promise<T>): Promise<T> {
+export const withUser = <T>(userId: string, fn: (q: Q) => Promise<T>) => tx("authenticated", userId, fn);
+/** Rotinas internas (agenda, webhooks, API). Ignora RLS: toda consulta precisa filtrar organization_id. */
+export const withSystem = <T>(fn: (q: Q) => Promise<T>) => tx("solarius_system", null, fn);
+async function tx<T>(role: "authenticated" | "solarius_system", userId: string | null, fn: (q: Q) => Promise<T>): Promise<T> {
   const c = await appPool().connect();
   try {
     await c.query("begin");
-    await c.query("select set_config('request.jwt.claims',$1,true)", [JSON.stringify({ sub: userId })]);
-    await c.query("set local role authenticated");
+    await c.query("select set_config('request.jwt.claims',$1,true)", [userId ? JSON.stringify({ sub: userId }) : ""]);
+    await c.query(`set local role ${role}`);
     const out = await fn(async (sql, params) => (await c.query(sql, params as any[])).rows);
     await c.query("commit");
     return out;

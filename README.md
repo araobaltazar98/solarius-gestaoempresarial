@@ -1,6 +1,6 @@
 # Solarius OS
 
-Gestão empresarial, comercial e operacional para assessorias de marketing. **Fase 1 (fundação e MVP).**
+Gestão empresarial, comercial e operacional para assessorias de marketing. Fases 1 a 5 do projeto.
 
 ## Arquitetura
 
@@ -22,6 +22,9 @@ Next.js 16 + TypeScript (telas e backend no mesmo app) → PostgreSQL 16. Tudo e
 - **ARR:** MRR × 12. **Ticket médio:** MRR ÷ clientes com receita recorrente.
 - **Churn de clientes:** perdidos da base inicial ÷ base inicial. **Churn de receita:** cancelamentos e reduções ÷ MRR inicial, por cliente, sem compensar com expansões.
 - **Previsão:** contratada até o fim de cada contrato; renovação automática aparece separada, por ser premissa.
+- **DRE por competência:** cobrança trimestral ou anual é reconhecida mês a mês. No regime de caixa, vale a data do pagamento.
+- **Verba de mídia** tem categoria própria e nunca entra em receita, DRE, rentabilidade ou inadimplência.
+- **Health Score:** critério sem dado não vira zero; o peso é redistribuído, e abaixo da cobertura mínima não há nota.
 - Sem base para calcular → **Dados insuficientes**. Nunca divisão por zero.
 
 ## Instalação
@@ -55,6 +58,21 @@ npm test          # fórmulas, validações, RLS, permissões e regras financeir
 npm run test:e2e  # percurso completo no navegador (E2E_URL e SETUP_CODE_FILE)
 ```
 
-## Próximas fases
+`tests/e2e/fluxo.spec.ts` e `tests/e2e/modulos.spec.ts` exigem, cada um, um banco recém-criado. O segundo usa `node tests/e2e/mock.mjs` com `OPENAI_BASE_URL=http://localhost:4010/v1`, `META_BASE_URL=http://localhost:4010` e `JOBS_INTERVAL_MS=2000`.
 
-2. Financeiro, DRE, rentabilidade, tarefas, horas, pipeline, agenda · 3. Performance, Health Score, alertas · 4. Integrações, IA, automações, webhooks · 5. SaaS: portal do cliente, planos, marca própria
+## Rotinas
+
+O próprio `app` executa a cada 30 segundos (`src/lib/server/jobs.ts`): lançamentos do mês, sincronização da Meta, Health Score, alertas, automações e webhooks. As rotinas diárias rodam uma vez por dia por empresa.
+
+## Integrações
+
+Conecte em **Integrações**: OpenAI, Anthropic e Meta Ads. As chaves são cifradas (AES-256-GCM) e nunca voltam para a tela. As demais ferramentas usam o n8n:
+
+- **Entrada:** `GET /api/v1/clients`, `POST /api/v1/leads`, `POST /api/v1/performance` com `Authorization: Bearer <chave>`.
+- **Saída:** webhooks por evento, assinados em `x-solarius-signature: sha256=<HMAC do corpo>`, com novas tentativas em 1, 5, 30 e 120 minutos.
+
+A IA só lê dados, com as permissões de quem pergunta. Tarefas sugeridas dependem de confirmação na tela.
+
+## Clientes de teste
+
+Podem ser criados no primeiro acesso ou em **Configurações**. Contratos: R$ 3.000 mensal, R$ 4.500 trimestral, R$ 2.000 reajustado para R$ 2.500 e R$ 1.800 cancelado. **MRR esperado: R$ 7.000,00.** A remoção apaga só o que está marcado como teste.
