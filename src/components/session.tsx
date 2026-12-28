@@ -3,9 +3,10 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { api, setApiOrg } from "@/lib/api";
+import type { Scheduling } from "@/lib/journey";
 import { Failure, Skeleton } from "./ui";
 
-export type Org = { id: string; name: string; is_demo: boolean; settings: { contract_alert_days: number[]; brand?: { name: string; accent: string }; allocation_method?: string; auto_billing?: boolean; transcript_retention_months?: number; health?: Record<string, number>; niche_metrics?: Record<string, string[]> }; test_clients: number; subscription: { plan_key: string; plan: string; status: string; trial_ends_on: string | null; max_clients: number | null; max_members: number | null } | null; role_key: string; role_name: string; permissions: string[] };
+export type Org = { id: string; name: string; is_demo: boolean; settings: { contract_alert_days: number[]; brand?: { name: string; accent: string }; allocation_method?: string; auto_billing?: boolean; transcript_retention_months?: number; health?: Record<string, number>; niche_metrics?: Record<string, string[]>; whatsapp?: string; advanced?: boolean; contract_template?: string; provider?: { name: string; tax_id: string; address: string; city: string; email: string }; scheduling?: Scheduling }; test_clients: number; subscription: { plan_key: string; plan: string; status: string; trial_ends_on: string | null; max_clients: number | null; max_members: number | null } | null; role_key: string; role_name: string; permissions: string[] };
 export type Me = { user: { id: string; name: string; email: string; twoFactorEnabled: boolean }; orgs: Org[]; smtp: boolean; platformAdmin: boolean };
 type S = Me & { org: Org; can: (p: string) => boolean; owner: boolean; switchOrg: (id: string) => void };
 const Ctx = createContext<S | null>(null);

@@ -14,8 +14,8 @@ test.beforeAll(async ({ browser }) => { page = await browser.newPage(); watch(pa
 
 test("setup com clientes de teste: MRR confere", async () => {
   await page.goto("/setup"); for (const [l, v] of [["Código de instalação", readFileSync(process.env.SETUP_CODE_FILE!, "utf8").trim()], ["Nome da empresa", "Agência Teste"], ["Seu nome", "Arão Teste"], ["E-mail", "dono@teste.com"], ["Senha (mínimo", pass], ["Repita a senha", pass]]) await page.getByLabel(l).fill(v);
-  await page.getByRole("button", { name: "Criar empresa" }).click(); await expect(page.getByRole("button", { name: "Ver registros de MRR" })).toContainText("7.000,00"); await expect(page.getByRole("button", { name: "Ver registros de ARR" })).toContainText("84.000,00"); await expect(page.getByText("Há 4 clientes de teste")).toBeVisible();
-  org = (await (await page.request.get("/api/me")).json()).orgs[0].id; for (const c of await ok("/r/clients")) ids[c.trade_name.replace("[TESTE] ", "")] = c.id; expect(Object.keys(ids)).toHaveLength(4); await snap(page, "01-dash", true);
+  await page.getByRole("button", { name: "Criar empresa" }).click(); await expect(page.getByRole("heading", { name: "Olá, Arão" })).toBeVisible(); await expect(page.getByRole("link", { name: /MRR/ })).toContainText("7.000,00"); await page.goto("/indicadores"); await expect(page.getByRole("button", { name: "Ver registros de MRR" })).toContainText("7.000,00"); await expect(page.getByRole("button", { name: "Ver registros de ARR" })).toContainText("84.000,00"); await expect(page.getByText("Há 4 clientes de teste")).toBeVisible();
+  org = (await (await page.request.get("/api/me")).json()).orgs[0].id; await ok("/rpc/update_settings", { advanced: true }); for (const c of await ok("/r/clients")) ids[c.trade_name.replace("[TESTE] ", "")] = c.id; expect(Object.keys(ids)).toHaveLength(4); await snap(page, "01-dash", true);
 });
 test("financeiro: gerar mês, baixar, lançar despesa e verba fora da receita", async () => {
   await page.goto("/financeiro"); await snap(page, "02-financeiro"); await ok("/rpc/generate_month", { month: today.slice(0, 7) + "-01" }); const tx = await ok("/r/financial_transactions"); expect(tx.length).toBeGreaterThan(0);
@@ -39,7 +39,7 @@ test("pipeline: oportunidade ganha vira cliente e contrato; proposta", async () 
   await page.goto("/pipeline"); await page.getByRole("button", { name: "Nova oportunidade" }).first().click(); await page.getByRole("textbox", { name: "Empresa *" }).fill("Hotel Mar"); await page.getByLabel("Valor mensal").fill("4.000"); await saveBtn(page).click(); await expect(page.getByText("Hotel Mar").first()).toBeVisible(); await snap(page, "10-pipeline");
   const o = (await ok("/r/opportunities"))[0]; await page.goto(`/propostas/nova?oportunidade=${o.id}`); await expect(page.getByLabel("Título")).toHaveValue("Proposta para Hotel Mar"); await page.getByRole("button", { name: /Salvar/ }).first().click(); await expect(page.getByRole("button", { name: "Imprimir" })).toBeVisible(); await snap(page, "11-proposta");
   const before = (await ok("/r/clients")).length; await ok("/rpc/convert_opportunity", { id: o.id, start: today }); expect((await ok("/r/clients")).length).toBe(before + 1);
-  await page.goto("/"); await expect(page.getByRole("button", { name: "Ver registros de MRR" })).toContainText("7.000,00"); // contrato em rascunho não conta
+  await page.goto("/indicadores"); await expect(page.getByRole("button", { name: "Ver registros de MRR" })).toContainText("7.000,00"); // contrato em rascunho não conta
 });
 test("integrações: chave ruim é recusada, chave boa conecta; Meta importa", async () => {
   await page.goto("/integracoes"); const card = page.locator("section.p-5").filter({ has: page.getByRole("heading", { name: "OpenAI" }) }); await card.getByRole("button", { name: "Conectar" }).click(); await page.getByLabel("Chave de API").fill("chave-ruim-1"); await page.getByRole("button", { name: "Verificar chave" }).click(); await expect(page.getByText("recusou a chave")).toBeVisible();
@@ -67,7 +67,7 @@ test("IA: responde com fontes, propõe tarefa e só cria após confirmação", a
 });
 test("saúde, alertas, relatórios e página do cliente", async () => {
   await ok("/rpc/refresh_health", {}); await ok("/rpc/refresh_alerts", {}); for (const u of ["/sucesso", "/alertas", "/relatorios", "/configuracoes", "/admin", "/equipe"]) { await page.goto(u); await expect(page.getByRole("heading", { level: 1 })).toBeVisible(); await snap(page, "19" + u.replace("/", "-"), true); }
-  await page.goto(`/clientes/${ids["Clínica Mensal"]}`); for (const t of ["Performance", "Saúde", "Demandas", "Financeiro"]) { await page.getByRole("tab", { name: t }).click(); await snap(page, "20-" + t, true); }
+  await page.goto(`/clientes/${ids["Clínica Mensal"]}`); for (const t of ["Resultados", "Saúde", "Demandas", "Financeiro"]) { await page.getByRole("tab", { name: t }).click(); await snap(page, "20-" + t, true); }
   await page.getByRole("button", { name: /Notificações/ }).click(); await snap(page, "21-sino");
 });
 test("portal: cliente externo vê só o que é dele", async ({ browser }) => {
@@ -84,5 +84,5 @@ test("nada estoura no celular e nenhum erro de JavaScript", async () => {
   await page.setViewportSize({ width: 1360, height: 860 }); expect(errors).toEqual([]);
 });
 test("remover clientes de teste zera o MRR", async () => {
-  await page.goto("/"); await page.getByRole("button", { name: "Remover", exact: true }).click(); await sheet(page).getByRole("button", { name: "Remover" }).click(); await expect(page.getByText("Clientes de teste removidos.")).toBeVisible(); expect((await ok("/r/clients")).filter((c: any) => c.is_test)).toHaveLength(0); await expect(page.getByText(/Há \d clientes de teste/)).toHaveCount(0);
+  await page.goto("/indicadores"); await page.getByRole("button", { name: "Remover", exact: true }).click(); await sheet(page).getByRole("button", { name: "Remover" }).click(); await expect(page.getByText("Clientes de teste removidos.")).toBeVisible(); expect((await ok("/r/clients")).filter((c: any) => c.is_test)).toHaveLength(0); await expect(page.getByText(/Há \d clientes de teste/)).toHaveCount(0);
 });

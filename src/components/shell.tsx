@@ -15,18 +15,16 @@ import { SessionProvider, useSession } from "./session";
 import { Badge, Button, ConfirmProvider, Dropdown, Hint, Item, MenuLine, Modal, Popover, useConfirm } from "./ui";
 
 type Nav = { href: string; label: string; icon: LucideIcon; perm?: string; key?: string };
-// Menu do briefing. Cada fase acrescenta aqui os módulos que passam a funcionar.
-export const NAV: { group: string; items: Nav[] }[] = [
-  { group: "Visão geral", items: [{ href: "/", label: "Dashboard", icon: LayoutDashboard, perm: "clients.read", key: "d" }, { href: "/alertas", label: "Central de alertas", icon: BellRing, perm: "clients.read", key: "l" }, { href: "/agenda", label: "Agenda", icon: CalendarCheck, perm: "clients.read", key: "g" }] },
-  { group: "Comercial", items: [{ href: "/pipeline", label: "Pipeline", icon: KanbanSquare, perm: "pipeline.read", key: "p" }, { href: "/oportunidades", label: "Oportunidades", icon: Handshake, perm: "pipeline.read" }, { href: "/propostas", label: "Propostas", icon: ScrollText, perm: "pipeline.read" }] },
-  { group: "Gestão de clientes", items: [
-    { href: "/clientes", label: "Clientes", icon: Users, perm: "clients.read", key: "c" }, { href: "/onboarding", label: "Onboarding", icon: ClipboardCheck, perm: "onboarding.read", key: "o" },
-    { href: "/contratos", label: "Contratos", icon: FileText, perm: "contracts.read", key: "t" }, { href: "/servicos", label: "Serviços", icon: Tags, perm: "services.read", key: "s" },
-    { href: "/reunioes", label: "Reuniões", icon: CalendarDays, perm: "meetings.read", key: "r" }, { href: "/documentos", label: "Documentos", icon: FolderOpen, perm: "documents.read", key: "a" }] },
-  { group: "Operação", items: [{ href: "/tarefas", label: "Tarefas", icon: ListTodo, perm: "tasks.read", key: "k" }, { href: "/projetos", label: "Projetos", icon: FolderKanban, perm: "tasks.read" }, { href: "/horas", label: "Horas", icon: Clock, perm: "tasks.read" }, { href: "/performance", label: "Performance", icon: TrendingUp, perm: "performance.read", key: "m" }, { href: "/sucesso", label: "Customer Success", icon: HeartPulse, perm: "success.read", key: "u" }] },
-  { group: "Gestão empresarial", items: [{ href: "/financeiro", label: "Financeiro", icon: CircleDollarSign, perm: "finance.read", key: "f" }, { href: "/dre", label: "DRE gerencial", icon: Receipt, perm: "finance.read" }, { href: "/rentabilidade", label: "Rentabilidade", icon: BarChart3, perm: "finance.read" }, { href: "/capacidade", label: "Capacidade", icon: Gauge, perm: "tasks.read" }, { href: "/equipe", label: "Equipe", icon: UserCog, key: "e" }] },
-  { group: "Inteligência", items: [{ href: "/ia", label: "Assistente de IA", icon: Bot, perm: "ai.use", key: "i" }, { href: "/relatorios", label: "Relatórios", icon: FileText, perm: "clients.read" }, { href: "/automacoes", label: "Automações", icon: Workflow, perm: "automations.manage" }] },
-  { group: "Sistema", items: [{ href: "/integracoes", label: "Integrações", icon: Plug, perm: "integrations.manage" }, { href: "/configuracoes", label: "Configurações", icon: Settings, perm: "settings.manage" }, { href: "/historico", label: "Histórico de atividades", icon: History, perm: "audit.read", key: "h" }, { href: "/admin", label: "Administração", icon: ShieldCheck, perm: "platform" }] },
+// O essencial fica sempre à vista. O resto só aparece com "ferramentas avançadas" ligado em Configurações.
+const MAIN: Nav[] = [
+  { href: "/", label: "Início", icon: LayoutDashboard, perm: "clients.read", key: "i" }, { href: "/vendas", label: "Vendas", icon: Handshake, perm: "pipeline.read", key: "v" }, { href: "/clientes", label: "Clientes", icon: Users, perm: "clients.read", key: "c" },
+  { href: "/agenda", label: "Agenda", icon: CalendarCheck, perm: "clients.read", key: "g" }, { href: "/performance", label: "Resultados", icon: TrendingUp, perm: "performance.read", key: "r" }, { href: "/financeiro", label: "Financeiro", icon: CircleDollarSign, perm: "finance.read", key: "f" },
+];
+const SYSTEM: Nav[] = [{ href: "/integracoes", label: "Integrações", icon: Plug, perm: "integrations.manage" }, { href: "/equipe", label: "Equipe", icon: UserCog, perm: "settings.manage" }, { href: "/configuracoes", label: "Configurações", icon: Settings, perm: "settings.manage" }];
+const EXTRA: { group: string; items: Nav[] }[] = [
+  { group: "Gestão", items: [{ href: "/indicadores", label: "Indicadores", icon: BarChart3, perm: "clients.read" }, { href: "/alertas", label: "Alertas", icon: BellRing, perm: "clients.read" }, { href: "/contratos", label: "Contratos", icon: FileText, perm: "contracts.read" }, { href: "/servicos", label: "Serviços", icon: Tags, perm: "services.read" }, { href: "/reunioes", label: "Reuniões", icon: CalendarDays, perm: "meetings.read" }, { href: "/documentos", label: "Documentos", icon: FolderOpen, perm: "documents.read" }, { href: "/onboarding", label: "Onboarding interno", icon: ClipboardCheck, perm: "onboarding.read" }, { href: "/sucesso", label: "Saúde dos clientes", icon: HeartPulse, perm: "success.read" }, { href: "/pipeline", label: "Funil detalhado", icon: KanbanSquare, perm: "pipeline.read" }] },
+  { group: "Operação", items: [{ href: "/tarefas", label: "Tarefas", icon: ListTodo, perm: "tasks.read" }, { href: "/projetos", label: "Projetos", icon: FolderKanban, perm: "tasks.read" }, { href: "/horas", label: "Horas", icon: Clock, perm: "tasks.read" }, { href: "/capacidade", label: "Capacidade", icon: Gauge, perm: "tasks.read" }, { href: "/dre", label: "DRE", icon: Receipt, perm: "finance.read" }, { href: "/rentabilidade", label: "Rentabilidade", icon: BarChart3, perm: "finance.read" }] },
+  { group: "Sistema", items: [{ href: "/ia", label: "Assistente de IA", icon: Bot, perm: "ai.use" }, { href: "/relatorios", label: "Relatórios", icon: ScrollText, perm: "clients.read" }, { href: "/automacoes", label: "Automações", icon: Workflow, perm: "automations.manage" }, { href: "/historico", label: "Histórico", icon: History, perm: "audit.read" }, { href: "/admin", label: "Administração", icon: ShieldCheck, perm: "platform" }] },
 ];
 export function Shell({ children }: { children: ReactNode }) { return <ConfirmProvider><SessionProvider none={<NoOrg />}><Frame>{children}</Frame></SessionProvider></ConfirmProvider>; }
 
@@ -40,7 +38,7 @@ function Frame({ children }: { children: ReactNode }) {
   const toggle = () => { setSmall(!small); try { localStorage.setItem("solarius.menu", small ? "0" : "1"); } catch { /* idem */ } };
   useEffect(() => setDrawer(false), [path]);
   useEffect(() => { if (external && !["/portal", "/conta"].includes(path)) router.replace("/portal"); }, [external, path, router]);
-  const groups = NAV.map((g) => ({ ...g, items: external ? [] : g.items.filter((i) => (i.perm === "platform" ? platformAdmin : !i.perm || can(i.perm))) })).filter((g) => g.items.length);
+  const NAV = [{ group: "", items: MAIN }, ...(org.settings.advanced ? EXTRA : []), { group: "", items: SYSTEM }]; const groups = NAV.map((g) => ({ ...g, items: external ? [] : g.items.filter((i) => (i.perm === "platform" ? platformAdmin : !i.perm || can(i.perm))) })).filter((g) => g.items.length);
   const items = groups.flatMap((g) => g.items);
   const g = useRef(0);
   useEffect(() => {
@@ -54,12 +52,12 @@ function Frame({ children }: { children: ReactNode }) {
     };
     addEventListener("keydown", on); return () => removeEventListener("keydown", on);
   });
-  const menu = (mini: boolean) => <nav aria-label="Principal" className="flex-1 space-y-5 overflow-y-auto px-3 py-3">{groups.map((gr) => <div key={gr.group}>{!mini && <p className="mb-1 px-2.5 text-xs text-muted">{gr.group}</p>}<ul className="space-y-0.5">{gr.items.map((i) => {
-    const on = i.href === "/" ? path === "/" : path.startsWith(i.href);
+  const menu = (mini: boolean) => <nav aria-label="Principal" className="flex-1 space-y-5 overflow-y-auto px-3 py-3">{groups.map((gr, gi) => <div key={gi}>{!mini && gr.group && <p className="mb-1 px-2.5 text-xs text-muted">{gr.group}</p>}<ul className="space-y-0.5">{gr.items.map((i) => {
+    const on = i.href === "/" ? path === "/" : (path === i.href || path.startsWith(i.href + "/"));
     const link = <Link href={i.href} aria-current={on ? "page" : undefined} aria-label={mini ? i.label : undefined} className={cn("flex h-9 items-center gap-3 rounded-lg px-2.5 text-sm text-muted hover:bg-raised hover:text-ink", on && "bg-raised font-medium text-ink", mini && "justify-center px-0")}><i.icon className={cn("size-4 shrink-0", on && "text-gold-ink")} />{!mini && i.label}</Link>;
     return <li key={i.href}>{mini ? <Hint text={i.label}>{link}</Hint> : link}</li>;
   })}</ul></div>)}</nav>;
-  const brand = (mini: boolean) => <Link href="/" className={cn("flex h-14 shrink-0 items-center gap-2.5 px-5", mini && "justify-center px-0")}><Mark className="size-6" />{!mini && <span className="truncate font-semibold tracking-tight">{org.settings.brand?.name || "Solarius OS"}</span>}</Link>;
+  const brand = (mini: boolean) => <Link href="/" className={cn("flex h-14 shrink-0 items-center gap-2.5 px-5", mini && "justify-center px-0")}><Mark className="size-6" />{!mini && <span className="truncate font-semibold tracking-tight">{org.settings.brand?.name || "Arão Baltazar"}</span>}</Link>;
   return <div className="flex min-h-dvh">
     <a href="#conteudo" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-lg focus:bg-gold focus:px-3 focus:py-2 focus:text-black">Ir para o conteúdo</a>
     {!external && <aside className={cn("sticky top-0 hidden h-dvh shrink-0 flex-col border-r bg-panel transition-[width] lg:flex", small ? "w-16" : "w-60")}>{brand(small)}{menu(small)}<div className="border-t p-3"><OrgSwitch mini={small} /></div></aside>}
@@ -68,7 +66,7 @@ function Frame({ children }: { children: ReactNode }) {
       <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b bg-bg/90 px-3 backdrop-blur sm:px-4">
         {external ? <span className="flex-1 truncate font-semibold">{org.settings.brand?.name || org.name}</span> : <><Button variant="ghost" size="icon" className="lg:hidden" aria-label="Abrir menu" onClick={() => setDrawer(true)}><Menu /></Button>
         <Button variant="ghost" size="icon" className="hidden lg:inline-flex" aria-label={small ? "Expandir menu" : "Recolher menu"} onClick={toggle}><PanelLeft /></Button>
-        <button onClick={() => setPalette(true)} className="flex h-9 w-full max-w-sm min-w-0 items-center gap-2 rounded-lg border bg-panel px-3 text-sm text-muted hover:border-muted/50"><Search className="size-4" /><span className="flex-1 truncate text-left">Buscar cliente, contrato, reunião…</span><kbd className="hidden text-xs sm:block">⌘K</kbd></button></>}
+        <button onClick={() => setPalette(true)} className="flex h-9 w-full max-w-sm min-w-0 items-center gap-2 rounded-lg border bg-panel px-3 text-sm text-muted hover:border-muted/50"><Search className="size-4" /><span className="flex-1 truncate text-left">Buscar cliente…</span><kbd className="hidden text-xs sm:block">⌘K</kbd></button></>}
         <div className="ml-auto flex shrink-0 items-center gap-1">{!external && <Notifications />}<ThemeButton /><UserMenu /></div>
       </header>
       {org.is_demo && <p className="no-print border-b bg-gold/10 px-4 py-2 text-center text-sm text-gold-ink">Ambiente de demonstração: todos os dados são fictícios.</p>}

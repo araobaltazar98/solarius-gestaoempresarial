@@ -1,4 +1,4 @@
-# Solarius OS: aplicação + PostgreSQL + backup diário. Os segredos são gerados na primeira partida.
+# Arão Baltazar: aplicação + PostgreSQL + backup diário. Os segredos são gerados na primeira partida.
 services:
   solarius-secrets:
     image: solarius-os:latest

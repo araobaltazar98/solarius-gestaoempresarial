@@ -3,6 +3,7 @@ import { EVENTS, label } from "../domain";
 import { open, sign } from "./crypto";
 import { withSystem, type Q } from "./db";
 import { sendMail, smtpReady } from "./mail";
+import { pendingSignatures } from "./journey";
 import { syncMeta } from "./meta";
 import { postPublic } from "./net";
 
@@ -76,7 +77,7 @@ export async function daily() {
 let busy = false, hour = -1;
 export async function tick() {
   if (busy) return; busy = true;
-  try { await daily(); while ((await processEvents()) === 50); while ((await deliverWebhooks()) === 20);
+  try { await daily(); while ((await processEvents()) === 50); while ((await deliverWebhooks()) === 20); await pendingSignatures();
     const h = new Date().getHours(); if (h !== hour) { hour = h; for (const o of await withSystem((q) => q("select id from organizations"))) await withSystem((q) => q("select refresh_alerts($1)", [o.id])); }
   } catch (e) { console.error("rotinas:", (e as Error).message); } finally { busy = false; }
 }

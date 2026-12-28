@@ -32,6 +32,6 @@ export const POST = route(async ({ db, org, json }) => {
   catch (e) { if (created) await authPool().query(`delete from "user" where id = $1`, [userId]); throw e; }
   if (!created) return { link: null, emailed: false };
   const link = await passwordLink(v.email);
-  const emailed = await sendMail(v.email, "Seu acesso ao Solarius OS", `Olá, ${v.name}.\n\nDefina sua senha para entrar (link válido por 24 horas):\n${link}`).catch(() => false);
+  const emailed = await sendMail(v.email, "Seu acesso ao sistema Arão Baltazar", `Olá, ${v.name}.\n\nDefina sua senha para entrar (link válido por 24 horas):\n${link}`).catch(() => false);
   return { link, emailed };
 });

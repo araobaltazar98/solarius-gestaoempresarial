@@ -1,4 +1,4 @@
-# Solarius OS
+# Arão Baltazar: gestão e acompanhamento de clientes
 
 Gestão empresarial, comercial e operacional para assessorias de marketing. Fases 1 a 5 do projeto.
 
@@ -58,7 +58,17 @@ npm test          # fórmulas, validações, RLS, permissões e regras financeir
 npm run test:e2e  # percurso completo no navegador (E2E_URL e SETUP_CODE_FILE)
 ```
 
-`tests/e2e/fluxo.spec.ts` e `tests/e2e/modulos.spec.ts` exigem, cada um, um banco recém-criado. O segundo usa `node tests/e2e/mock.mjs` com `OPENAI_BASE_URL=http://localhost:4010/v1`, `META_BASE_URL=http://localhost:4010` e `JOBS_INTERVAL_MS=2000`.
+Cada arquivo de `tests/e2e` exige um banco recém-criado. `modulos` e `jornada` usam `node tests/e2e/mock.mjs` com `OPENAI_BASE_URL=http://localhost:4010/v1`, `META_BASE_URL`, `GOOGLE_BASE_URL`, `CEP_BASE_URL` e `CNPJ_BASE_URL` em `http://localhost:4010`, `AUTENTIQUE_BASE_URL=http://localhost:4010/autentique` e `JOBS_INTERVAL_MS=2000`.
+
+## Jornada do cliente
+
+Cada cliente tem um link permanente, `/c/<token>`, sem senha. A tela muda conforme a fase (`phaseOf` em `src/lib/journey.ts`): diagnóstico → proposta → dados → contrato → reunião → resultados. O token é a credencial: pode ser trocado em **Vendas**, e CPF/CNPJ aparecem mascarados.
+
+- **Contrato:** modelo com campos `{{ }}` em Configurações, PDF gerado no servidor, assinatura pela Autentique. O status vem sempre de consulta à API (na visita do cliente, a cada 10 minutos ou pelo aviso em `/api/public/autentique/<chave>`), nunca do conteúdo do aviso.
+- **Reunião:** horários livres = regras de Configurações − reuniões do sistema − Google Agenda. O Google é opcional.
+- **Preenchimento automático:** ViaCEP e BrasilAPI. Se falharem, o cliente digita.
+
+O menu mostra só o essencial; o restante aparece em **Configurações → Avançado**.
 
 ## Rotinas
 

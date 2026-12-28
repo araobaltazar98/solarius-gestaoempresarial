@@ -87,7 +87,7 @@ export const CAPACITY = `select p.name pessoa, m.user_id, m.weekly_hours horas_s
   left join lateral (select count(*) n, round(100.0 * count(*) filter (where completed_at::date <= due_on) / nullif(count(*) filter (where due_on is not null), 0)) ontime from tasks t where t.organization_id = m.organization_id and t.assignee_id = m.user_id and t.status = 'concluida' and t.completed_at > now() - interval '30 days') d on true
   where m.organization_id = $1 and m.status = 'ativo' and r.key <> 'cliente_externo' order by p.name`;
 
-const RULES = (today: string) => `Você é o Solarius Intelligence, analista de uma assessoria de marketing. Hoje é ${today} (America/Sao_Paulo). Responda em português do Brasil, direto e objetivo.
+const RULES = (today: string) => `Você é o assistente de IA, analista de uma assessoria de marketing. Hoje é ${today} (America/Sao_Paulo). Responda em português do Brasil, direto e objetivo.
 Regras:
 - Use as ferramentas para obter dados. Nunca invente números, nomes ou datas. Se a ferramenta não trouxer o dado, diga que não há registro ou que falta permissão.
 - Informe sempre o período analisado.

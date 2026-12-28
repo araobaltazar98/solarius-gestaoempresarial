@@ -24,7 +24,7 @@ export default function Clients() {
     { id: "inicio", head: "Relacionamento", value: (r) => r.relationship_start, cell: (r) => tenure(r.relationship_start, r.ended_on), csv: (r) => date(r.relationship_start) },
     { id: "cidade", head: "Cidade", value: (r) => r.city, hidden: true }, { id: "doc", head: "CNPJ/CPF", value: (r) => r.tax_id, cell: (r) => taxId(r.tax_id), hidden: true }, { id: "origem", head: "Origem", value: (r) => r.source, hidden: true },
   ];
-  const add = can("clients.write") && <Button variant="primary" onClick={() => setForm(true)}><Plus />Novo cliente</Button>;
+  const add = can("clients.write") && <Button variant="primary" onClick={() => setForm(true)}><Plus />Adicionar cliente atual</Button>;
   return <Page title={archived ? "Clientes arquivados" : "Clientes"} actions={<><Button variant="ghost" onClick={() => setArchived(!archived)}><Archive />{archived ? "Ver ativos" : "Arquivados"}</Button>{can("clients.write") && <Button onClick={() => setImp(true)}><Upload />Importar CSV</Button>}{add}</>}>
     <DataTable module="clientes" key={String(archived)} query={q} cols={cols} onRow={(r) => router.push(`/clientes/${r.id}`)} searchPlaceholder="Buscar cliente"
       filters={[{ id: "status", label: "Status", options: CLIENT_STATUS, match: (r: any, v) => r.status === v }, { id: "nicho", label: "Nicho", options: niches, match: (r: any, v) => r.niche === v }, { id: "resp", label: "Responsável", options: (team.data?.members ?? []).map((m: any) => ({ value: m.user_id, label: m.name })), match: (r: any, v) => r.owner_id === v }]}

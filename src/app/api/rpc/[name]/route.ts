@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { SUGGESTED_SERVICES } from "@/lib/suggested";
-import { ALLOCATION, HEALTH } from "@/lib/domain";
+import { ALLOCATION, HEALTH, validTaxId } from "@/lib/domain";
+import { LOST } from "@/lib/journey";
+import { DEFAULT_TEMPLATE } from "@/lib/server/contract";
 import { METRICS } from "@/lib/perf";
 import { CAPACITY } from "@/lib/server/ai";
 import { token } from "@/lib/server/crypto";
@@ -15,10 +17,14 @@ const id = nul(z.uuid());
 type Fn = { schema: z.ZodType; run: (q: Q, org: string, v: any, after: (() => Promise<unknown>)[]) => Promise<unknown> };
 const period = z.object({ from: z.iso.date("Período inválido."), to: z.iso.date("Período inválido.") }).refine((v) => v.from <= v.to, "A data inicial deve vir antes da final.");
 const pct = z.number().min(0).max(100);
+const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Horário inválido.");
 const settings = z.object({
   allocation_method: z.enum(ALLOCATION.map((a) => a.value) as [string, ...string[]]), auto_billing: z.boolean(), transcript_retention_months: z.number().int().min(0).max(120),
   health: z.object({ ...Object.fromEntries(HEALTH.map((h) => [h.value, pct])), min_coverage: pct }).refine((h: any) => HEALTH.reduce((t, x) => t + h[x.value], 0) === 100, "Os pesos precisam somar 100%."),
   niche_metrics: z.record(z.string().max(80), z.array(z.enum(METRICS.map((m) => m.key) as [string, ...string[]])).min(1, "Escolha ao menos um indicador.").max(METRICS.length)),
+  whatsapp: z.string().transform((v) => v.replace(/\D/g, "")).refine((v) => !v || (v.length >= 10 && v.length <= 13), "Confira o WhatsApp, com DDD."), advanced: z.boolean(), contract_template: z.string().trim().max(60_000),
+  provider: z.object({ name: z.string().trim().max(200), tax_id: z.string().trim().transform((v) => v.replace(/[^0-9a-z]/gi, "").toUpperCase()).refine((v) => !v || validTaxId(v), "Confira o CNPJ ou CPF."), address: z.string().trim().max(400), city: z.string().trim().max(120), email: z.union([z.literal(""), z.email("Confira o e-mail.")]) }),
+  scheduling: z.object({ days: z.array(z.number().int().min(0).max(6)).min(1, "Escolha ao menos um dia."), start: hhmm, end: hhmm, break_start: hhmm, break_end: hhmm, duration: z.number().int().min(15).max(240), notice_hours: z.number().int().min(0).max(168), horizon_days: z.number().int().min(1).max(60) }).refine((v) => v.start < v.end, "O fim do dia precisa ser depois do início."),
   brand: z.object({ name: z.string().trim().max(60), accent: z.string().regex(/^#[0-9a-f]{6}$/i, "Cor inválida.") }),
 }).partial();
 const perm = async (q: Q, org: string, p: string) => { if (!(await q("select app.has_perm($1,$2) ok", [org, p]))[0].ok) throw new HttpError(403, "Você não tem permissão para esta ação."); };
@@ -32,6 +38,16 @@ const fns: Record<string, Fn> = {
   agenda: { schema: period, run: (q, org, v) => q("select kind, id, day::text, at, title, subtitle, done, owner_id from agenda($1,$2,$3) order by day, at nulls last, title", [org, v.from, v.to]) },
   approve_task: { schema: z.object({ id: z.uuid() }), run: async (q, org, v) => { await q("select approve_task($1,$2)", [org, v.id]); } },
   convert_opportunity: { schema: z.object({ id: z.uuid(), template_id: id, start: nul(z.iso.date()) }), run: async (q, org, v) => (await q("select convert_opportunity($1,$2,$3,$4) id", [org, v.id, v.template_id, v.start]))[0] },
+  journey_create: { schema: z.object({ company: z.string().trim().min(2, "Informe o nome da empresa.").max(160), contact: z.string().trim().min(2, "Informe o nome do contato.").max(160), phone: nul(z.string().trim().max(40)), email: nul(z.email("Confira o e-mail.")) }), run: async (q, org, v) => (await q("select journey_create($1,$2,$3,$4,$5,$6) id", [org, token(""), v.company, v.contact, v.phone, v.email]))[0] },
+  journey_for_client: { schema: z.object({ client_id: z.uuid() }), run: async (q, org, v) => (await q("select journey_for_client($1,$2,$3) id", [org, v.client_id, token("")]))[0] },
+  journey_convert: { schema: z.object({ id: z.uuid() }), run: async (q, org, v) => ({ client_id: (await q("select journey_convert($1,$2) c", [org, v.id]))[0].c }) },
+  journey_decline: { schema: z.object({ id: z.uuid(), reason: z.enum(LOST as [string, ...string[]], "Escolha o motivo."), detail: nul(z.string().trim().max(1000)) }).refine((v) => v.reason !== "Outro" || v.detail, "Escreva qual foi o motivo."), run: async (q, org, v) => { await q("select journey_decline($1,$2,$3,$4)", [org, v.id, v.reason, v.detail]); } },
+  journey_reopen: { schema: z.object({ id: z.uuid() }), run: async (q, org, v) => { await q("select journey_reopen($1,$2)", [org, v.id]); } },
+  journey_send: { schema: z.object({ id: z.uuid(), proposal_id: z.uuid() }), run: async (q, org, v) => { const [j] = await q("update journeys set proposal_id = $3, proposal_answer = null, proposal_answer_at = null, question = null, proposal_viewed_at = null, briefing_at = coalesce(briefing_at, now()) where id = $1 and organization_id = $2 and client_id is null and exists (select 1 from proposals where id = $3 and opportunity_id = journeys.opportunity_id) returning opportunity_id", [v.id, org, v.proposal_id]); if (!j) throw new HttpError(409, "Não foi possível liberar a proposta."); await q("update proposals set status = 'enviada', sent_on = app.today() where id = $1", [v.proposal_id]); await q("update opportunities o set monthly_value = p.monthly_total, one_time_value = nullif(p.one_time_total, 0) from proposals p where p.id = $2 and o.id = $1", [j.opportunity_id, v.proposal_id]); await q("select app.journey_stage($1, 'Proposta enviada')", [j.opportunity_id]); } },
+  journey_contact: { schema: z.object({ id: z.uuid(), company: z.string().trim().min(2, "Informe o nome da empresa.").max(160), contact: z.string().trim().min(2, "Informe o nome do contato.").max(160), phone: nul(z.string().trim().max(40)), email: nul(z.email("Confira o e-mail.")) }), run: async (q, org, v) => { if (!(await q("update opportunities o set company = $3, decision_maker = $4, phone = $5, email = $6 from journeys j where j.id = $1 and j.organization_id = $2 and o.id = j.opportunity_id returning o.id", [v.id, org, v.company, v.contact, v.phone, v.email])).length) throw new HttpError(404, "Não encontrado."); } },
+  journey_live: { schema: z.object({ id: z.uuid() }), run: async (q, org, v) => { const [j] = await q("update journeys set live_at = now() where id = $1 and organization_id = $2 and contract_status = 'assinado' returning client_id, meeting_id", [v.id, org]); if (!j) throw new HttpError(409, "O contrato ainda não foi assinado."); await q("update clients set status = 'ativo' where id = $1 and status = 'onboarding'", [j.client_id]); if (j.meeting_id) await q("update meetings set status = 'realizada' where id = $1 and status = 'agendada' and starts_at < now()", [j.meeting_id]); } },
+  journey_renew: { schema: z.object({ id: z.uuid() }), run: async (q, org, v) => { if (!(await q("update journeys set token = $3 where id = $1 and organization_id = $2 returning id", [v.id, org, token("")])).length) throw new HttpError(404, "Não encontrado."); } },
+  contract_template: { schema: z.any(), run: async () => ({ text: DEFAULT_TEMPLATE }) },
   capacity: { schema: z.any(), run: async (q, org) => { await perm(q, org, "tasks.read"); return q(CAPACITY, [org]); } },
   performance: { schema: z.object({ from: z.iso.date(), to: z.iso.date(), client_id: id, platform: nul(z.string().max(20)) }), run: async (q, org, v) => { await perm(q, org, "performance.read"); return q("select * from performance_rows($1,$2,$3,$4,$5)", [org, v.from, v.to, v.client_id, v.platform]); } },
   refresh_health: { schema: z.object({ client_id: id }), run: async (q, org, v) => { await q("select refresh_health($1,$2)", [org, v.client_id]); } },

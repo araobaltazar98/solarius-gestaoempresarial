@@ -12,7 +12,7 @@ const capture = (gc._linkBox ??= new AsyncLocalStorage<Box>());
 
 function create() {
   return betterAuth({
-    appName: "Solarius OS",
+    appName: "Arão Baltazar",
     baseURL: process.env.APP_URL ?? "http://localhost:3000",
     secret: process.env.BETTER_AUTH_SECRET,
     database: authPool(),
@@ -30,14 +30,14 @@ function create() {
       sendResetPassword: async ({ user, url }) => {
         const c = capture.getStore();
         if (c) { c.url = url; return; }
-        await sendMail(user.email, "Solarius OS: definir nova senha", `Olá, ${user.name}.\n\nUse este link para definir sua senha (válido por 24 horas):\n${url}\n\nSe você não pediu, ignore esta mensagem.`)
+        await sendMail(user.email, "Arão Baltazar: definir nova senha", `Olá, ${user.name}.\n\nUse este link para definir sua senha (válido por 24 horas):\n${url}\n\nSe você não pediu, ignore esta mensagem.`)
           .catch((e) => console.error("smtp:", e.message));
       },
     },
     session: { expiresIn: 60 * 60 * 24 * 7, updateAge: 60 * 60 * 24 },
     rateLimit: { enabled: process.env.DISABLE_RATE_LIMIT !== "1", storage: "database", window: 60, max: 120, customRules: { "/sign-in/email": { window: 60, max: 8 }, "/request-password-reset": { window: 300, max: 4 }, "/two-factor/*": { window: 60, max: 8 } } },
     advanced: { database: { generateId: "uuid" }, cookiePrefix: "solarius", useSecureCookies: (process.env.APP_URL ?? "").startsWith("https") },
-    plugins: [twoFactor({ issuer: "Solarius OS" })],
+    plugins: [twoFactor({ issuer: "Arão Baltazar" })],
   });
 }
 const g = globalThis as unknown as { _ba?: ReturnType<typeof create> };
