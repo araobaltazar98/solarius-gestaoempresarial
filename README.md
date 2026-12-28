@@ -64,8 +64,9 @@ Cada arquivo de `tests/e2e` exige um banco recém-criado. `modulos` e `jornada` 
 
 Cada cliente tem um link permanente, `/c/<token>`, sem senha. A tela muda conforme a fase (`phaseOf` em `src/lib/journey.ts`): diagnóstico → proposta → dados → contrato → reunião → resultados. O token é a credencial: pode ser trocado em **Vendas**, e CPF/CNPJ aparecem mascarados.
 
-- **Contrato:** modelo com campos `{{ }}` em Configurações, PDF gerado no servidor, assinatura pela Autentique. O status vem sempre de consulta à API (na visita do cliente, a cada 10 minutos ou pelo aviso em `/api/public/autentique/<chave>`), nunca do conteúdo do aviso.
-- **Reunião:** horários livres = regras de Configurações − reuniões do sistema − Google Agenda. O Google é opcional.
+- **Contrato:** modelo com campos `{{ }}` em Configurações, PDF gerado no servidor, assinatura pela Autentique com o botão no próprio link do cliente. Com "Gerar e enviar sozinho" ligado na integração, sai assim que o cliente preenche os dados (`src/lib/server/send-contract.ts`). O status vem sempre de consulta à API, nunca do conteúdo do aviso recebido em `/api/public/autentique/<chave>`.
+- **Reunião:** com o Google conectado, os horários são os eventos chamados "Disponível" na agenda principal, menos o que estiver ocupado. Em Configurações dá para trocar por dias e horas fixos, que também valem sem o Google.
+- **CNPJ:** BrasilAPI, Minha Receita e CNPJ.ws são consultados juntos; basta um responder.
 - **Preenchimento automático:** ViaCEP e BrasilAPI. Se falharem, o cliente digita.
 
 O menu mostra só o essencial; o restante aparece em **Configurações → Avançado**.

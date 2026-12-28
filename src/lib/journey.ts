@@ -39,7 +39,10 @@ export const briefingSchema = z.object({
 export type Briefing = z.infer<typeof briefingSchema>;
 export const digits = (v: string) => v.replace(/[^0-9a-z]/gi, "").toUpperCase();
 const need = (m: string, n = 200) => z.string().trim().min(2, m).max(n);
-export const dataSchema = z.object({
+/** Opcional no que já está salvo: quem preencheu antes destas perguntas continua válido. */
+export const PAY_WAYS: [string, string][] = [["pix", "Pix"], ["boleto", "Boleto"], ["cartao", "Cartão"]]; export const DUE_DAYS = [10, 20] as const;
+export const savedDataSchema = z.object({
+  pagamento: z.enum(["pix", "boleto", "cartao"], "Escolha como prefere pagar.").optional(), vencimento: z.union([z.literal(10), z.literal(20)], "Escolha o melhor dia.").optional(),
   tipo: z.enum(["pj", "pf"]), nome: need("Escreva o nome completo de quem vai assinar."), razao_social: t(200), documento: z.string().transform(digits),
   cep: z.string().transform((v) => v.replace(/\D/g, "")).refine((v) => v.length === 8, "O CEP tem 8 números."), rua: need("Escreva a rua."), numero: z.string().trim().min(1, "Escreva o número. Se não tiver, use S/N.").max(20), complemento: t(120), bairro: need("Escreva o bairro.", 120), cidade: need("Escreva a cidade.", 120), uf: z.string().trim().length(2, "Use a sigla do estado, como SP.").transform((v) => v.toUpperCase()),
   telefone: z.string().transform((v) => v.replace(/\D/g, "")).refine((v) => v.length >= 10 && v.length <= 13, "Confira o telefone, com DDD."), email: z.email("Confira o e-mail."),
@@ -47,12 +50,14 @@ export const dataSchema = z.object({
   if (v.tipo === "pj" && v.razao_social.length < 2) c.addIssue({ code: "custom", path: ["razao_social"], message: "Escreva a razão social." });
   if (v.documento.length !== (v.tipo === "pj" ? 14 : 11) || !validTaxId(v.documento)) c.addIssue({ code: "custom", path: ["documento"], message: v.tipo === "pj" ? "Confira o CNPJ." : "Confira o CPF." });
 });
-export type ContractData = z.infer<typeof dataSchema>;
+export const dataSchema = savedDataSchema.superRefine((v, c) => { if (!v.pagamento) c.addIssue({ code: "custom", path: ["pagamento"], message: "Escolha como prefere pagar." }); if (!v.vencimento) c.addIssue({ code: "custom", path: ["vencimento"], message: "Escolha o melhor dia." }); });
+export type ContractData = z.infer<typeof savedDataSchema>;
 export const fullAddress = (d: ContractData) => `${d.rua}, ${d.numero}${d.complemento ? `, ${d.complemento}` : ""}, ${d.bairro}, ${d.cidade}/${d.uf}, CEP ${d.cep.replace(/(\d{5})(\d{3})/, "$1-$2")}`;
 
 // ───── Horários da reunião ─────
-export type Scheduling = { days: number[]; start: string; end: string; break_start: string; break_end: string; duration: number; notice_hours: number; horizon_days: number };
-export const SCHEDULING: Scheduling = { days: [1, 2, 3, 4, 5], start: "09:00", end: "18:00", break_start: "12:00", break_end: "13:30", duration: 60, notice_hours: 24, horizon_days: 14 };
+/** source "google": o gestor cria eventos "Disponível" na Google Agenda. "fixo": dias e horas fixos, menos o que estiver ocupado. */
+export type Scheduling = { source: "google" | "fixo"; days: number[]; start: string; end: string; break_start: string; break_end: string; duration: number; notice_hours: number; horizon_days: number };
+export const SCHEDULING: Scheduling = { source: "google", days: [1, 2, 3, 4, 5], start: "09:00", end: "18:00", break_start: "12:00", break_end: "13:30", duration: 60, notice_hours: 24, horizon_days: 14 };
 /** Feriados nacionais de data fixa. Os móveis, bloqueie na agenda. */
 const HOLIDAYS = ["01-01", "04-21", "05-01", "09-07", "10-12", "11-02", "11-15", "11-20", "12-25"];
 const HOUR = 3_600_000, DAY = 24 * HOUR; const min = (h: string) => { const [a, b] = h.split(":").map(Number); return a * 60 + b; };
@@ -69,4 +74,14 @@ export function freeSlots(now: number, cfg: Scheduling, busy: { start: number; e
     if (times.length) out.push({ day: new Date(day).toISOString().slice(0, 10), times });
   }
   return out;
+}
+type Span = { start: number; end: number };
+export const isWindow = (title: string) => /^\s*(dispon[ií]ve(l|is)|livre)(?![\p{L}])/iu.test(title);
+/** Horários dentro dos blocos "Disponível". Um bloco de dia inteiro respeita o expediente das Configurações. */
+export function windowSlots(now: number, cfg: Scheduling, windows: (Span & { allDay?: boolean })[], busy: Span[]) {
+  const spans = windows.flatMap((w) => { if (!w.allDay) return [w]; const out: Span[] = []; for (let d = w.start; d < w.end; d += DAY) { const at = (h: string) => d + min(h) * 60_000; if (cfg.break_start < cfg.break_end) out.push({ start: at(cfg.start), end: at(cfg.break_start) }, { start: at(cfg.break_end), end: at(cfg.end) }); else out.push({ start: at(cfg.start), end: at(cfg.end) }); } return out; });
+  const len = cfg.duration * 60_000, from = now + cfg.notice_hours * HOUR, to = (Math.floor((now - 3 * HOUR) / DAY) + cfg.horizon_days + 1) * DAY + 3 * HOUR; const all = new Set<number>();
+  for (const w of spans) for (let s = w.start; s + len <= w.end; ) { const hit = busy.filter((b) => b.start < s + len && b.end > s); if (hit.length) { s = Math.max(s + 60_000, Math.ceil(Math.max(...hit.map((b) => b.end)) / 900_000) * 900_000); continue; } if (s >= from && s < to) all.add(s); s += len; }
+  const days = new Map<string, string[]>(); let last = 0; for (const s of [...all].sort((a, b) => a - b)) { if (s < last) continue; last = s + len; const day = new Date(s - 3 * HOUR).toISOString().slice(0, 10); days.set(day, [...(days.get(day) ?? []), new Date(s).toISOString()]); }
+  return [...days].map(([day, times]) => ({ day, times }));
 }

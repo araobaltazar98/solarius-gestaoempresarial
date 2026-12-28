@@ -6,7 +6,7 @@ import { consentUrl, makeState } from "@/lib/server/google";
 import { HttpError, route } from "@/lib/server/http";
 import { testMeta } from "@/lib/server/meta";
 export const dynamic = "force-dynamic"; export const maxDuration = 120;
-const body = z.object({ provider: z.enum(["openai", "anthropic", "meta_ads", "autentique", "google_calendar"]), secret: z.string().trim().min(10, "Cole a chave completa.").max(2000).optional(), config: z.object({ model: z.string().max(100).optional(), default: z.boolean().optional(), lead_action: z.string().max(100).optional(), sandbox: z.boolean().optional(), client_id: z.string().trim().max(200).optional() }).default({}), test: z.boolean().optional() });
+const body = z.object({ provider: z.enum(["openai", "anthropic", "meta_ads", "autentique", "google_calendar"]), secret: z.string().trim().min(10, "Cole a chave completa.").max(2000).optional(), config: z.object({ model: z.string().max(100).optional(), default: z.boolean().optional(), lead_action: z.string().max(100).optional(), sandbox: z.boolean().optional(), client_id: z.string().trim().max(200).optional(), auto: z.boolean().optional(), months: z.number("Informe a duração.").int().min(0).max(60).optional(), sign_me: z.boolean().optional() }).default({}), test: z.boolean().optional() });
 /** Só marca como conectado depois que o provedor aceita a chave. A chave é cifrada e nunca volta para a tela. */
 export const POST = route(async ({ db, org, json, userId }) => {
   const v = body.parse(await json());

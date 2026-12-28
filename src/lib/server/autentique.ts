@@ -11,6 +11,9 @@ async function send(token: string, body: BodyInit, json: boolean) {
 const gql = (token: string, query: string, variables: unknown = {}) => send(token, JSON.stringify({ query, variables }), true);
 export async function autentiqueMe(token: string) { const { me } = await gql(token, "query { me { id name email } }"); if (!me?.email) throw new HttpError(422, "A Autentique recusou a chave de API."); return { name: me.name as string, email: String(me.email).toLowerCase() }; }
 
+const linkFor = (token: string, id: string) => gql(token, "mutation($id: UUID!) { createLinkToSignature(public_id: $id) { short_link } }", { id }).then((r) => (/^https:\/\//.test(r.createLinkToSignature?.short_link ?? "") ? (r.createLinkToSignature.short_link as string) : null)).catch((e) => { console.error("link autentique:", e.message); return null; });
+/** Se o link não veio no envio, busca de novo para o cliente não ficar sem o botão. */
+export async function signatureLink(token: string, id: string, client: string) { const { document: d } = await gql(token, "query($id: UUID!) { document(id: $id) { signatures { public_id email action { name } } } }", { id }); const s = d?.signatures?.find((x: any) => x.action && x.email?.toLowerCase() === client); return s ? linkFor(token, s.public_id) : null; }
 /** Cria o documento e devolve o link de assinatura do cliente. A Autentique avisa cada signatário por e-mail. */
 export async function createDocument(token: string, o: { name: string; pdf: Buffer; client: string; owner: string | null; message: string; sandbox: boolean }) {
   const signers = [{ email: o.client, action: "SIGN" }, ...(o.owner && o.owner !== o.client ? [{ email: o.owner, action: "SIGN" }] : [])];
@@ -18,7 +21,7 @@ export async function createDocument(token: string, o: { name: string; pdf: Buff
   const f = new FormData(); f.set("operations", JSON.stringify({ query, variables: { document: { name: o.name, message: o.message, reminder: "DAILY" }, signers, file: null } })); f.set("map", JSON.stringify({ file: ["variables.file"] })); f.set("file", new File([new Uint8Array(o.pdf)], "contrato.pdf", { type: "application/pdf" }));
   const { createDocument: d } = await send(token, f, false); const s = d.signatures?.find((x: any) => x.action && x.email?.toLowerCase() === o.client);
   let link = s?.link?.short_link ?? null;
-  if (!link && s) link = await gql(token, "mutation($id: UUID!) { createLinkToSignature(public_id: $id) { short_link } }", { id: s.public_id }).then((r) => r.createLinkToSignature?.short_link ?? null).catch((e) => { console.error("link autentique:", e.message); return null; });
+  if (!link && s) link = await linkFor(token, s.public_id);
   return { id: d.id as string, link: /^https:\/\//.test(link ?? "") ? (link as string) : null };
 }
 export const signAsOwner = (token: string, id: string) => gql(token, "mutation($id: UUID!) { signDocument(id: $id) }", { id });

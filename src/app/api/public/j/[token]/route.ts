@@ -1,9 +1,10 @@
 import { z } from "zod";
-import { briefingSchema, dataSchema, fullAddress, phaseOf } from "@/lib/journey";
+import { briefingSchema, dataSchema, fullAddress, PAY_WAYS, phaseOf } from "@/lib/journey";
 import { today } from "@/lib/utils";
 import { getSession } from "@/lib/server/auth";
 import { withSystem } from "@/lib/server/db";
 import { assertOrigin, HttpError, toResponse } from "@/lib/server/http";
+import { autoContract } from "@/lib/server/send-contract";
 import { book, byToken, publicState, results, slots, syncSignature, tell } from "@/lib/server/journey";
 export const dynamic = "force-dynamic"; type P = { params: Promise<{ token: string }> };
 const body = z.discriminatedUnion("action", [z.object({ action: z.literal("briefing"), data: briefingSchema }), z.object({ action: z.literal("approve") }), z.object({ action: z.literal("question"), text: z.string().trim().min(3, "Escreva sua dúvida.").max(2000) }), z.object({ action: z.literal("data"), data: dataSchema }), z.object({ action: z.literal("book"), at: z.iso.datetime() })]);
@@ -36,11 +37,11 @@ export async function POST(req: Request, { params }: P) {
         await q("update journeys set proposal_answer = 'aprovada', proposal_answer_at = now() where id = $1", [j.id]); await q("select app.journey_stage($1, 'Negociação')", [j.opportunity_id]); return [j, ["jornada.aprovada", `${j.company} aprovou a proposta 🎉`, "Converta em cliente para liberar os próximos passos."]] as const;
       }
       if (v.action === "question") { if (phase !== "proposta_enviada") wrong(); await q("update journeys set proposal_answer = 'duvida', proposal_answer_at = now(), question = $2 where id = $1", [j.id, v.text]); return [j, ["jornada.duvida", `${j.company} tem uma dúvida sobre a proposta`, v.text]] as const; }
-      if (!["dados", "contrato"].includes(phase)) wrong(); const d = v.data; await q("update journeys set contract_data = $2, data_at = now(), contract_text = null where id = $1", [j.id, d]);
+      if (!["dados", "contrato"].includes(phase)) wrong(); if (j.sending_at && Date.now() - Date.parse(j.sending_at) < 120_000) throw new HttpError(409, "O contrato já está sendo preparado com os dados anteriores. Aguarde um instante."); const d = v.data; await q("update journeys set contract_data = $2, data_at = now(), contract_text = null where id = $1", [j.id, d]);
       await q("update clients set legal_name = $3, tax_id = $4, address = $5, city = $6, state = $7 where id = $1 and organization_id = $2", [j.client_id, j.organization_id, d.tipo === "pj" ? d.razao_social : d.nome, d.documento, fullAddress(d), d.cidade, d.uf]);
       const up = await q("update client_contacts set name = $3, phone = $4, email = $5 where client_id = $1 and organization_id = $2 and is_decision_maker returning id", [j.client_id, j.organization_id, d.nome, d.telefone, d.email]); if (!up.length) await q("insert into client_contacts(organization_id, client_id, name, phone, email, is_decision_maker) values($1,$2,$3,$4,$5,true)", [j.organization_id, j.client_id, d.nome, d.telefone, d.email]);
-      return [j, ["jornada.dados", `${j.company} preencheu os dados do contrato`, "Gere o contrato e envie para assinatura."]] as const;
+      return [j, ["jornada.dados", `${j.company} preencheu os dados do contrato`, `Prefere pagar por ${PAY_WAYS.find((x) => x[0] === d.pagamento)?.[1]}, todo dia ${d.vencimento}.`]] as const;
     });
-    await tell(j, note[0], note[1], note[2]); return json(await withSystem(async (q) => publicState(q, await byToken(q, token))));
+    await tell(j, note[0], note[1], note[2]); if (v.action === "data") void autoContract(j.id).catch((e) => console.error("contrato automático:", e.message)); return json(await withSystem(async (q) => publicState(q, await byToken(q, token))));
   } catch (e) { return toResponse(e); }
 }

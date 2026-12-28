@@ -13,9 +13,12 @@ createServer((req, res) => {
     }
     if (req.url === "/_sign") { doc.signed = true; return send(200, doc); }
     if (req.url.startsWith("/ws/")) return send(200, { logradouro: "Avenida Paulista", bairro: "Bela Vista", localidade: "São Paulo", uf: "SP" });
-    if (req.url.startsWith("/api/cnpj/")) return send(200, { razao_social: "CLINICA EXEMPLO LTDA", cep: "01310100", descricao_tipo_de_logradouro: "AVENIDA", logradouro: "PAULISTA", numero: "1000", bairro: "BELA VISTA", municipio: "SAO PAULO", uf: "SP" });
+    if (req.url.startsWith("/api/cnpj/")) return send(403, {}); // fonte fora do ar: as outras duas precisam cobrir
+    if (req.url.startsWith("/cnpj/")) return send(429, {});
+    if (req.url === "/11222333000181") return send(200, { razao_social: "CLINICA EXEMPLO LTDA", cep: "01310100", descricao_tipo_de_logradouro: "AVENIDA", logradouro: "PAULISTA", numero: "1000", bairro: "BELA VISTA", municipio: "SAO PAULO", uf: "SP" });
     if (req.url === "/token") return send(200, { access_token: "g", refresh_token: "r", scope: "https://www.googleapis.com/auth/calendar.events" });
-    if (req.url.startsWith("/calendar/")) { if (req.method === "GET") return send(200, { items: doc.busy ? [{ id: "z", start: { dateTime: doc.busy }, end: { dateTime: new Date(Date.parse(doc.busy) + 36e5).toISOString() } }] : [] }); if (req.method === "POST") doc.event = JSON.parse(b); return send(200, { id: "ev1", hangoutLink: "https://meet.google.com/abc-defg-hij" }); }
+    if (req.url.startsWith("/calendar/")) { if (req.method === "GET") return send(200, { items: [...(doc.open ? [{ id: "w", summary: "Disponível", start: { dateTime: doc.open }, end: { dateTime: new Date(Date.parse(doc.open) + 3 * 36e5).toISOString() } }] : []), ...(doc.busy ? [{ id: "z", start: { dateTime: doc.busy }, end: { dateTime: new Date(Date.parse(doc.busy) + 36e5).toISOString() }, summary: "Dentista" }] : [])] }); if (req.method === "POST") doc.event = JSON.parse(b); return send(200, { id: "ev1", hangoutLink: "https://meet.google.com/abc-defg-hij" }); }
+    if (req.url.startsWith("/_open?")) { doc.open = decodeURIComponent(req.url.slice(7)); return send(200, doc); }
     if (req.url.startsWith("/_busy?")) { doc.busy = decodeURIComponent(req.url.slice(7)).replace(/^0$/, ""); return send(200, doc); }
     if (auth !== "Bearer chave-boa-123") return send(401, { error: { message: "invalid key" } });
     if (req.url.endsWith("/models")) return send(200, { data: [{ id: "gpt-teste" }, { id: "text-embedding-x" }] });

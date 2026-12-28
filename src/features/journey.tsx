@@ -10,7 +10,7 @@ const hi = (j: any) => { const n = (j.contract_data?.nome || j.decision_maker ||
 /** Mensagem pronta para cada momento, sempre com o mesmo link. */
 export function message(j: any) {
   const u = linkOf(j); switch (phaseOf(j)) {
-    case "diagnostico": return `${hi(j)} Para eu montar a sua proposta, responde essas perguntinhas? Leva uns 2 minutos:\n${u}\n\nGuarda esse link, é por ele que você vai acompanhar tudo.`;
+    case "diagnostico": return `${hi(j)} Para eu montar a sua proposta, responde essas perguntinhas? Leva uns 2 minutos:\n${u}`;
     case "proposta_enviada": return `${hi(j)} Sua proposta está pronta. É no mesmo link de antes:\n${u}\n\nSe estiver tudo certo, dá para aprovar por lá mesmo. Qualquer dúvida, me chama.`;
     case "dados": return `${hi(j)} Que bom ter você comigo! O próximo passo é preencher seus dados para o contrato, é rapidinho:\n${u}`;
     case "assinar": return `${hi(j)} Seu contrato está pronto para assinar. É tudo pelo celular:\n${u}`;
