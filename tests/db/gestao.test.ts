@@ -122,3 +122,17 @@ describe("clientes de teste", () => {
     await db.as(u, "select delete_test_clients($1)", [o]); expect(await mrr("app.today()")).toBe(0);
   });
 });
+
+describe("custos em % da receita", () => {
+  it("acompanham a receita do mês enquanto abertos, e o pago ou excluído não muda", async () => {
+    const o = await db.org(u, "Custos SA"); const k = await db.client(u, o); const id = async (g: string) => (await db.as(u, "select id from financial_categories where organization_id=$1 and dre_group=$2 and kind='despesa'", [o, g]))[0].id;
+    await db.insert(u, "contracts", { organization_id: o, client_id: k.id, number: "", status: "ativo", start_date: "2025-01-01", recurring_amount: 1000 });
+    const r = await db.insert(u, "recurring_transactions", { organization_id: o, kind: "despesa", description: "Simples", category_id: await id("impostos"), pct: 6, starts_on: "2025-01-15" });
+    await expect(db.insert(u, "recurring_transactions", { organization_id: o, kind: "despesa", description: "Dois", category_id: await id("impostos"), pct: 6, amount: 10 })).rejects.toThrow(); await expect(db.insert(u, "recurring_transactions", { organization_id: o, kind: "despesa", description: "Nenhum", category_id: await id("impostos") })).rejects.toThrow();
+    const gen = (m: string) => db.as(u, "select generate_month($1,$2)", [o, m]); const tax = async (m: string) => (await db.as(u, "select amount::float a, status, due_on::text d from financial_transactions where recurring_id=$1 and competence_on=$2", [r.id, m]))[0];
+    await gen("2025-01-01"); expect(await tax("2025-01-01")).toEqual({ a: 60, status: "aberto", d: "2025-01-15" }); await gen("2025-02-01"); expect((await tax("2025-02-01")).d).toBe("2025-02-10");
+    await db.insert(u, "contracts", { organization_id: o, client_id: k.id, number: "", status: "ativo", start_date: "2025-01-01", recurring_amount: 500 }); await db.as(u, "update financial_transactions set status='pago' where recurring_id=$1 and competence_on='2025-02-01'", [r.id]); await gen("2025-01-01"); await gen("2025-01-01"); await gen("2025-02-01"); expect((await tax("2025-01-01")).a).toBe(90); expect((await tax("2025-02-01")).a).toBe(60);
+    const [{ f }] = await db.as(u, "select margin_facts($1,'2025-01-01') f", [o]); expect(f).toMatchObject({ mrr: 1500, test: 0, month: { receita_recorrente: 1500, impostos: 90 } });
+    const x = await db.user("estranho"); await db.org(x, "Outra"); await expect(db.as(x, "select margin_facts($1,'2025-01-01')", [o])).rejects.toThrow(/permissão/);
+  });
+});

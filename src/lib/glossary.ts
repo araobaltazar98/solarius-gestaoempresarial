@@ -15,5 +15,6 @@ export const GLOSSARY: Record<string, string> = {
   ticket: "Ticket médio é quanto cada cliente gasta com você, em média, por compra. Exemplo: se 10 clientes gastaram R$ 5.000 no total, o ticket médio é R$ 500.",
   onboarding: "É a nossa primeira reunião de trabalho. Nela eu conheço melhor o seu negócio e combinamos os próximos passos.",
   razao_social: "É o nome oficial da empresa, o que aparece no CNPJ e nas notas fiscais. Pode ser diferente do nome da fachada.",
+  margem: "É quanto sobra de cada R$ 100 que entram, depois de pagar tudo. Com margem de 40%, sobram R$ 40. Aqui ela é o lucro dividido pela receita, sem contar a verba de anúncios dos clientes.",
   assinatura: "É uma assinatura feita pelo celular ou computador, sem imprimir nada, pelo serviço Autentique.",
 };

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import { parseDuration } from "@/lib/domain";
-import { buildDre, ltv, profitability, summarize } from "@/lib/finance";
+import { actualMargin, buildDre, ltv, plannedMargin, profitability, summarize } from "@/lib/finance";
 import { attainment, duplicates, METRICS, total } from "@/lib/perf";
 
 describe("DRE", () => {
@@ -46,4 +46,14 @@ it("bloqueia endereços internos nos webhooks e cifra segredos", async () => {
 });
 it("CTR ignora linhas sem impressões", () => {
   const ctr = METRICS.find((m) => m.key === "ctr")!; expect(ctr.calc(total([{ investment: 1, clicks: 10, impressions: 100 }, { investment: 1, clicks: 90, impressions: null }]))).toBeCloseTo(0.1);
+});
+
+describe("margem", () => {
+  it("mês normal: percentuais seguem a receita, e sem receita não há margem", () => {
+    expect(plannedMargin(10000, [{ group: "impostos", mode: "pct", value: 6 }, { group: "comissoes", mode: "pct", value: 10 }, { group: "pro_labore", mode: "valor", value: 3000 }, { group: "nao_operacional", mode: "valor", value: 40 }])).toEqual({ revenue: 10000, taxes: 600, variable: 1000, fixed: 3040, profit: 5360, margin: 0.536 });
+    expect(plannedMargin(0, [{ group: "ferramentas", mode: "valor", value: 100 }])).toMatchObject({ profit: -100, margin: null });
+  });
+  it("mês lançado fecha com o resultado final do DRE", () => {
+    const g = { receita_recorrente: 5000, receita_avulsa: 1000, impostos: 300, terceiros: 200, folha: 1000, nao_operacional: -50 }; expect(actualMargin(g).profit).toBe(summarize(g).final); expect(actualMargin(g).fixed).toBe(1050);
+  });
 });

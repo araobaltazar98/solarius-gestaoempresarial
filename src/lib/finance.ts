@@ -51,3 +51,17 @@ export function ltv(ticket: number | null, contributionPct: number | null, histo
   const churn = h.length >= 3 && lost > 0 ? lost / base : null;
   return { churn, value: ticket != null && contributionPct != null && contributionPct > 0 && churn ? (ticket * contributionPct) / churn : null };
 }
+
+// ───── Custos definidos e margem ─────
+export type CostLine = { group: string; mode: "valor" | "pct"; value: number };
+export type Margin = { revenue: number; taxes: number; variable: number; fixed: number; profit: number; margin: number | null };
+const TOTAL = (revenue: number, taxes: number, variable: number, fixed: number): Margin => { const profit = r2(revenue - taxes - variable - fixed); return { revenue: r2(revenue), taxes: r2(taxes), variable: r2(variable), fixed: r2(fixed), profit, margin: ratio(profit, revenue) }; };
+/** Um mês normal: receita recorrente menos os custos que o gestor definiu. */
+export function plannedMargin(revenue: number, lines: CostLine[]): Margin {
+  const sum = (f: (g: string) => boolean) => lines.filter((l) => f(l.group)).reduce((t, l) => t + (l.mode === "pct" ? (revenue * l.value) / 100 : l.value), 0);
+  return TOTAL(revenue, sum((g) => g === "impostos"), sum((g) => VAR.includes(g)), sum((g) => g !== "impostos" && !VAR.includes(g)));
+}
+/** O mês corrente, pelo que está lançado. Tarifas e juros somam nos custos da empresa; rendimentos abatem. */
+export function actualMargin(g: Record<string, number>): Margin {
+  const s = (l: string[]) => l.reduce((t, k) => t + (g[k] ?? 0), 0); return TOTAL(s(["receita_recorrente", "receita_avulsa"]), g.impostos ?? 0, s(VAR), s(FIX) - (g.nao_operacional ?? 0));
+}

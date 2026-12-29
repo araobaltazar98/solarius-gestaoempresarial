@@ -28,9 +28,28 @@ const settings = z.object({
   brand: z.object({ name: z.string().trim().max(60), accent: z.string().regex(/^#[0-9a-f]{6}$/i, "Cor inválida.") }),
 }).partial();
 const perm = async (q: Q, org: string, p: string) => { if (!(await q("select app.has_perm($1,$2) ok", [org, p]))[0].ok) throw new HttpError(403, "Você não tem permissão para esta ação."); };
+/** Refaz o mês corrente na hora, para imposto e comissão em % acompanharem a receita que mudou. */
+const refresh = (q: Q, org: string) => q("select generate_month(id, app.today()) from organizations where id = $1 and coalesce((settings ->> 'auto_billing')::boolean, true) and app.has_perm($1,'finance.write')", [org]);
 const fns: Record<string, Fn> = {
   dre: { schema: z.object({ from: z.iso.date(), to: z.iso.date(), basis: z.enum(["competencia", "caixa"]) }), run: async (q, org, v) => { await perm(q, org, "finance.read"); return q("select * from dre_facts($1,$2,$3,$4)", [org, v.from, v.to, v.basis]); } },
   cash_flow: { schema: period, run: async (q, org, v) => { await perm(q, org, "finance.read"); return q("select day::text, realized_in, realized_out, expected_in, expected_out, media_in, media_out from cash_flow($1,$2,$3)", [org, v.from, v.to]); } },
+  margin_facts: { schema: z.any(), run: async (q, org) => (await q("select margin_facts($1, app.today()) f", [org]))[0].f },
+  save_costs: {
+    schema: z.object({ items: z.array(z.object({ id, category_id: z.uuid(), description: z.string().trim().min(2, "Dê um nome para cada custo.").max(200), mode: z.enum(["valor", "pct"]), value: z.number("Informe o valor.").gt(0, "O valor precisa ser maior que zero.").max(999_999_999, "Valor alto demais.") }).refine((v) => v.mode === "valor" || v.value <= 100, "O percentual vai até 100%.")).max(300), removed: z.array(z.uuid()).max(300) }),
+    run: async (q, org, v) => {
+      const [{ ok, key }] = await q("select app.has_perm($1,'finance.write') ok, to_char(app.today(), 'YYYY-MM') key from organizations where id = $1", [org]); if (!ok) throw new HttpError(403, "Você não tem permissão para esta ação.");
+      const open = "organization_id = $1 and recurring_id = any($2) and auto_key like '%:' || $3 and status = 'aberto'";
+      if (v.removed.length) { await q(`delete from financial_transactions where ${open}`, [org, v.removed, key]); await q("delete from recurring_transactions where organization_id = $1 and id = any($2) and kind = 'despesa'", [org, v.removed]); }
+      for (const i of v.items) {
+        const val = [org, i.category_id, i.description, i.mode === "valor" ? i.value : null, i.mode === "pct" ? i.value : null];
+        if (!i.id) { await q("insert into recurring_transactions(organization_id, kind, category_id, description, amount, pct, due_day, starts_on) values($1,'despesa',$2,$3,$4,$5,10,app.today())", val); continue; }
+        if (!(await q("update recurring_transactions set category_id = $2, description = $3, amount = $4, pct = $5 where organization_id = $1 and id = $6 and kind = 'despesa' and interval_months = 1 returning id", [...val, i.id])).length) throw new HttpError(409, "Um dos custos foi alterado em outro lugar. Atualize a página.");
+        // o lançamento deste mês, se ainda não foi pago, acompanha o novo valor
+        await q(`update financial_transactions set description = $4, amount = coalesce($5, amount) where ${open}`, [org, [i.id], key, i.description, val[3]]);
+      }
+      await refresh(q, org);
+    },
+  },
   finance_summary: { schema: period, run: async (q, org, v) => (await q("select finance_summary($1,$2,$3) f", [org, v.from, v.to]))[0].f },
   profitability: { schema: period, run: async (q, org, v) => (await q("select profitability_facts($1,$2,$3) f", [org, v.from, v.to]))[0].f },
   generate_month: { schema: z.object({ month: z.iso.date() }), run: async (q, org, v) => (await q("select generate_month($1,$2) created", [org, v.month]))[0] },
@@ -96,13 +115,13 @@ const fns: Record<string, Fn> = {
         const opp = (await q("select id from opportunities where organization_id = $1 and (client_id = $2 or id in (select opportunity_id from journeys where client_id = $2))", [org, id])).map((x) => x.id);
         const [{ f }] = await q("select purge_client($1,$2) f", [org, id]); after.push(...(f as string[]).map((p) => () => dropFile(p))); if (opp.length) await q("delete from opportunities where organization_id = $1 and id = any($2)", [org, opp]);
       }
-      return { n: l.length, mode: v.mode };
+      await refresh(q, org); return { n: l.length, mode: v.mode };
     },
   },
   remove_journey: { schema: z.object({ id: z.uuid() }), run: async (q, org, v) => { const r = await q("delete from opportunities where organization_id = $1 and id = (select opportunity_id from journeys where id = $2 and organization_id = $1 and client_id is null) returning id", [org, v.id]); if (!r.length) throw new HttpError(404, "Não foi possível excluir. Atualize a página."); } },
-  remove_contract: { schema: z.object({ id: z.uuid() }), run: async (q, org, v) => { await q("select remove_contract($1,$2)", [org, v.id]); } },
+  remove_contract: { schema: z.object({ id: z.uuid() }), run: async (q, org, v) => { await q("select remove_contract($1,$2)", [org, v.id]); await refresh(q, org); } },
   // O lançamento automático é cancelado, não apagado: apagado, ele seria gerado de novo no mesmo mês
-  remove_transactions: { schema: z.object({ ids: z.array(z.uuid()).min(1).max(200) }), run: async (q, org, v) => { const a = await q("update financial_transactions set status = 'cancelado', paid_on = null, paid_amount = null, reconciled_at = null where organization_id = $1 and id = any($2) and auto_key is not null returning id", [org, v.ids]); const b = await q("delete from financial_transactions where organization_id = $1 and id = any($2) and auto_key is null returning id", [org, v.ids]); if (!a.length && !b.length) throw new HttpError(404, "Nada foi excluído. Atualize a página."); return { n: a.length + b.length }; } },
+  remove_transactions: { schema: z.object({ ids: z.array(z.uuid()).min(1).max(200) }), run: async (q, org, v) => { const a = await q("update financial_transactions set status = 'cancelado', paid_on = null, paid_amount = null, reconciled_at = null where organization_id = $1 and id = any($2) and auto_key is not null returning id", [org, v.ids]); const b = await q("delete from financial_transactions where organization_id = $1 and id = any($2) and auto_key is null returning id", [org, v.ids]); if (!a.length && !b.length) throw new HttpError(404, "Nada foi excluído. Atualize a página."); await refresh(q, org); return { n: a.length + b.length }; } },
   purge_client: {
     schema: z.object({ client_id: z.uuid(), confirm: z.string() }),
     run: async (q, org, v, after) => {
