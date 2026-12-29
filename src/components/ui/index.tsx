@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 export function Button({ variant = "secondary", size = "md", asChild, loading, className, children, disabled, ...p }: ComponentProps<"button"> & { variant?: "primary" | "secondary" | "ghost" | "danger"; size?: "sm" | "md" | "icon"; asChild?: boolean; loading?: boolean }) {
   const C = asChild ? Slot : "button";
   return <C type={asChild ? undefined : "button"} disabled={disabled || loading} className={cn("inline-flex shrink-0 items-center justify-center gap-2 rounded-lg text-sm font-medium whitespace-nowrap transition-colors disabled:opacity-50 disabled:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
-    { primary: "bg-gold text-[#17130a] hover:brightness-110", secondary: "border bg-panel hover:bg-raised", ghost: "text-muted hover:bg-raised hover:text-ink", danger: "border border-bad/40 text-bad hover:bg-bad/10" }[variant],
+    { primary: "bg-gold text-on-gold hover:brightness-110", secondary: "border bg-panel hover:bg-raised", ghost: "text-muted hover:bg-raised hover:text-ink", danger: "border border-bad/40 text-bad hover:bg-bad/10" }[variant],
     { sm: "h-8 px-3", md: "h-10 px-4", icon: "size-9" }[size], className)} {...p}>{asChild ? children : <>{loading && <Loader2 className="animate-spin" />}{children}</>}</C>;
 }
 export const Card = ({ className, ...p }: ComponentProps<"section">) => <section className={cn("rounded-xl border bg-panel", className)} {...p} />;
@@ -43,15 +43,15 @@ export function Modal({ open, onClose, title, description, children, footer, sid
   </Dialog.Portal></Dialog.Root>;
 }
 
-type Ask = { title: string; body?: ReactNode; action?: string; danger?: boolean; typed?: string; run: () => Promise<unknown> | void };
+type Ask = { title: string; body?: ReactNode; action?: string; danger?: boolean; typed?: string; run: () => Promise<unknown> | void; alt?: { label: string; run: () => Promise<unknown> | void } };
 const ConfirmCtx = createContext<(a: Ask) => void>(() => {});
 export const useConfirm = () => useContext(ConfirmCtx);
 export function ConfirmProvider({ children }: { children: ReactNode }) {
   const [ask, setAsk] = useState<Ask | null>(null); const [busy, setBusy] = useState(false); const [typed, setTyped] = useState("");
   const close = () => { if (!busy) { setAsk(null); setTyped(""); } };
-  const go = async () => { setBusy(true); try { await ask!.run(); setAsk(null); setTyped(""); } catch { /* o aviso já foi exibido */ } finally { setBusy(false); } };
+  const go = async (run = ask!.run) => { setBusy(true); try { await run(); setAsk(null); setTyped(""); } catch { /* o aviso já foi exibido */ } finally { setBusy(false); } };
   return <ConfirmCtx.Provider value={setAsk}>{children}
-    <Modal open={!!ask} onClose={close} title={ask?.title} footer={<><Button onClick={close} disabled={busy}>Voltar</Button><Button variant={ask?.danger === false ? "primary" : "danger"} loading={busy} disabled={!!ask?.typed && typed.trim() !== ask.typed} onClick={go}>{ask?.action ?? "Excluir"}</Button></>}>
+    <Modal open={!!ask} onClose={close} title={ask?.title} footer={<><Button onClick={close} disabled={busy}>Voltar</Button>{ask?.alt && <Button disabled={busy} onClick={() => go(ask.alt!.run)}>{ask.alt.label}</Button>}<Button variant={ask?.danger === false ? "primary" : "danger"} loading={busy} disabled={!!ask?.typed && typed.trim() !== ask.typed} onClick={() => go()}>{ask?.action ?? "Excluir"}</Button></>}>
       <div className="text-sm text-muted">{ask?.body ?? "Esta ação não pode ser desfeita."}</div>
       {ask?.typed && <label className="mt-4 block text-sm">Digite <b>{ask.typed}</b> para confirmar<input className="field mt-1.5" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" /></label>}
     </Modal></ConfirmCtx.Provider>;

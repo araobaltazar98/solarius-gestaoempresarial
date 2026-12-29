@@ -49,3 +49,9 @@ export const addMonths = (d: string, n: number) => { const [y, m] = d.split("-")
 export const monthEnd = (d: string) => addDays(addMonths(d, 1), -1);
 export const monthsIn = (from: string, to: string) => { const l: string[] = []; for (let m = monthStart(from); m <= to; m = addMonths(m, 1)) l.push(m.slice(0, 7)); return l; };
 export const pct = (v?: number | null) => (v == null ? dash : nPct.format(v));
+
+/** Cor de destaque escolhida pelo usuário, com texto legível em cima dela. */
+export function accentVars(hex: string): Record<string, string> {
+  const [r, g, b] = [1, 3, 5].map((i) => { const c = parseInt(hex.slice(i, i + 2), 16) / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }); const l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return { "--gold": hex, "--on-gold": 1.05 / (l + 0.05) > (l + 0.05) / 0.0565 ? "#ffffff" : "#17130a" };
+}

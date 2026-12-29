@@ -13,7 +13,7 @@
 }
 @theme inline {
   --color-bg: var(--bg); --color-panel: var(--panel); --color-raised: var(--raised); --color-line: var(--line);
-  --color-ink: var(--ink); --color-muted: var(--muted); --color-gold: var(--gold); --color-gold-ink: var(--gold-ink);
+  --color-ink: var(--ink); --color-muted: var(--muted); --color-gold: var(--gold); --color-on-gold: var(--on-gold, #17130a); --color-gold-ink: var(--gold-ink);
   --color-ok: var(--green); --color-bad: var(--red); --color-warn: var(--amber); --color-info: var(--blue);
   --font-sans: var(--font-geist-sans), system-ui, sans-serif;
 }

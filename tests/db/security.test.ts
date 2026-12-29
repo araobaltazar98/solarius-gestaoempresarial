@@ -89,6 +89,11 @@ describe("permissões por função", () => {
 });
 
 describe("LGPD: exclusão definitiva", () => {
+  it("contrato que já valeu só sai pela exclusão do proprietário, na própria empresa", async () => {
+    const c = await db.client(ownerA, orgA, { trade_name: "Com Contrato" }); const k = await db.insert(ownerA, "contracts", { organization_id: orgA, client_id: c.id, number: "", status: "ativo", start_date: "2025-02-01", recurring_amount: 10 }); const adm = await db.member(ownerA, orgA, "administrador");
+    await expect(db.as(ownerA, "delete from contracts where id=$1", [k.id])).rejects.toThrow(/vigoraram/); await expect(db.as(adm, "select remove_contract($1,$2)", [orgA, k.id])).rejects.toThrow(/proprietário/); await expect(db.as(ownerB, "select remove_contract($1,$2)", [orgA, k.id])).rejects.toThrow(/permissão/); await expect(db.as(ownerB, "select remove_contract($1,$2)", [orgB, k.id])).rejects.toThrow(/permissão/);
+    await db.as(ownerA, "select remove_contract($1,$2)", [orgA, k.id]); expect(await db.as(ownerA, "select 1 from contracts where id=$1", [k.id])).toHaveLength(0);
+  });
   it("exige arquivar, exige proprietário e limpa a auditoria", async () => {
     const c = await db.client(ownerA, orgA, { trade_name: "Apagar Me" });
     await db.insert(ownerA, "client_contacts", { organization_id: orgA, client_id: c.id, name: "Fulano Pessoal", email: "f@x.com" });

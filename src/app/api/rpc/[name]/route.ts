@@ -88,6 +88,21 @@ const fns: Record<string, Fn> = {
     schema: z.any(),
     run: async (q, org, _v, after) => { const f = await q("select storage_path p from documents where organization_id = $1", [org]); await q("select delete_demo_organization($1)", [org]); after.push(...f.map((x) => () => dropFile(x.p))); },
   },
+  remove_clients: {
+    schema: z.object({ ids: z.array(z.uuid()).min(1).max(200), mode: z.enum(["archive", "delete"]) }),
+    run: async (q, org, v, after) => {
+      const l = (await q("update clients set deleted_at = coalesce(deleted_at, now()) where organization_id = $1 and id = any($2) returning id", [org, v.ids])).map((x) => x.id); if (l.length !== new Set(v.ids).size) throw new HttpError(404, "Algum cliente não existe mais ou você não tem permissão. Atualize a página.");
+      if (v.mode === "delete") for (const id of l) {
+        const opp = (await q("select id from opportunities where organization_id = $1 and (client_id = $2 or id in (select opportunity_id from journeys where client_id = $2))", [org, id])).map((x) => x.id);
+        const [{ f }] = await q("select purge_client($1,$2) f", [org, id]); after.push(...(f as string[]).map((p) => () => dropFile(p))); if (opp.length) await q("delete from opportunities where organization_id = $1 and id = any($2)", [org, opp]);
+      }
+      return { n: l.length, mode: v.mode };
+    },
+  },
+  remove_journey: { schema: z.object({ id: z.uuid() }), run: async (q, org, v) => { const r = await q("delete from opportunities where organization_id = $1 and id = (select opportunity_id from journeys where id = $2 and organization_id = $1 and client_id is null) returning id", [org, v.id]); if (!r.length) throw new HttpError(404, "Não foi possível excluir. Atualize a página."); } },
+  remove_contract: { schema: z.object({ id: z.uuid() }), run: async (q, org, v) => { await q("select remove_contract($1,$2)", [org, v.id]); } },
+  // O lançamento automático é cancelado, não apagado: apagado, ele seria gerado de novo no mesmo mês
+  remove_transactions: { schema: z.object({ ids: z.array(z.uuid()).min(1).max(200) }), run: async (q, org, v) => { const a = await q("update financial_transactions set status = 'cancelado', paid_on = null, paid_amount = null, reconciled_at = null where organization_id = $1 and id = any($2) and auto_key is not null returning id", [org, v.ids]); const b = await q("delete from financial_transactions where organization_id = $1 and id = any($2) and auto_key is null returning id", [org, v.ids]); if (!a.length && !b.length) throw new HttpError(404, "Nada foi excluído. Atualize a página."); return { n: a.length + b.length }; } },
   purge_client: {
     schema: z.object({ client_id: z.uuid(), confirm: z.string() }),
     run: async (q, org, v, after) => {

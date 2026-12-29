@@ -71,7 +71,7 @@ test("reunião com transcrição importada e documento privado", async () => {
 test("importação CSV com prévia", async () => {
   await page.goto("/clientes"); await page.getByRole("button", { name: "Importar CSV" }).click();
   await page.getByLabel("Arquivo CSV").setInputFiles({ name: "c.csv", mimeType: "text/csv", buffer: Buffer.from("Nome fantasia;Nicho;Status;Início;Verba\nLoja Um;Varejo;Ativo;01/03/2026;5.000,00\nX;Varejo;Ativo;;\n") });
-  await expect(sheet(page)).toContainText("1 com erro"); await page.getByRole("button", { name: "Importar 1 cliente" }).click(); await expect(page.getByRole("button", { name: /Loja Um/ })).toBeVisible();
+  await expect(sheet(page)).toContainText("1 com erro"); await page.getByRole("button", { name: "Importar 1 cliente" }).click(); await expect(page.getByRole("button", { name: "Loja Um", exact: true })).toBeVisible();
 });
 test("equipe: convite por link, permissões e sigilo de valores", async ({ browser }) => {
   await page.goto("/equipe"); await page.getByRole("button", { name: "Adicionar pessoa" }).click(); await page.getByLabel("Nome").fill("Gabi Tráfego"); await page.getByLabel("E-mail").fill("gabi@teste.com"); await sheet(page).getByRole("combobox", { name: "Função" }).selectOption({ label: "Gestor de tráfego" }); await sheet(page).getByRole("button", { name: "Adicionar" }).click();
@@ -85,7 +85,7 @@ test("equipe: convite por link, permissões e sigilo de valores", async ({ brows
 test("demonstração separada, busca global e celular", async () => {
   await page.goto("/configuracoes?aba=avancado"); await page.getByRole("button", { name: "Criar demonstração" }).click(); await expect(page.getByText("todos os dados são fictícios")).toBeVisible(); await page.goto("/indicadores"); await expect(page.getByRole("button", { name: "Ver registros de MRR" })).toBeVisible(); await snap(page, "08-dash");
   await page.evaluate(() => scrollTo(0, 620)); await snap(page, "09-dash-graficos"); await page.evaluate(() => scrollTo(0, 1500)); await snap(page, "10-dash-fim");
-  await page.goto("/clientes"); await expect(page.getByText("de 11")).toBeVisible(); await snap(page, "11-clientes"); await page.getByRole("button", { name: /Clínica Aurora/ }).click(); await expect(page.getByRole("heading", { name: "Clínica Aurora" })).toBeVisible(); await snap(page, "12-cliente");
+  await page.goto("/clientes"); await expect(page.getByText("de 11")).toBeVisible(); await snap(page, "11-clientes"); await page.getByRole("button", { name: "Clínica Aurora", exact: true }).click(); await expect(page.getByRole("heading", { name: "Clínica Aurora" })).toBeVisible(); await snap(page, "12-cliente");
   await page.keyboard.press("Control+k"); await page.getByPlaceholder("Buscar em toda").fill("vértice"); await expect(page.getByRole("option", { name: /Odonto Vértice/ }).first()).toBeVisible(); await snap(page, "13-busca"); await page.keyboard.press("Escape");
   await page.setViewportSize({ width: 390, height: 844 }); await page.goto("/indicadores"); await expect(page.getByRole("button", { name: "Ver registros de MRR" })).toBeVisible(); await snap(page, "14-celular"); await page.goto("/clientes"); await expect(page.getByText("de 11")).toBeVisible(); await snap(page, "15-celular-clientes");
   for (const u of ["/", "/clientes", "/contratos", "/onboarding", "/configuracoes", "/equipe", "/historico"]) { await page.goto(u); await page.waitForTimeout(400); expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), u).toBeLessThanOrEqual(0); }
