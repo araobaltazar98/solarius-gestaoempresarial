@@ -14,8 +14,10 @@ const S = D.schemas;
 type P = { open: boolean; onClose: () => void; row?: any; clientId?: string };
 
 export function ClientForm({ open, onClose, row, fields = [...F.clientMain, ...F.clientRelation], title }: P & { fields?: typeof F.clientMain; title?: string }) {
-  const router = useRouter();
-  return <FormSheet open={open} onClose={onClose} title={title ?? (row ? "Editar cliente" : "Novo cliente")} description={row ? undefined : "Comece pelo essencial. Estratégia, mídia e contatos ficam na página do cliente."} fields={fields} schema={S.clients} initial={row ?? { status: "onboarding" }} fixed={row ? undefined : { media_budget_by_platform: {} }} success={row ? "Cliente atualizado." : "Cliente cadastrado."}
+  const router = useRouter(); const all = useList("clients", {}, open);
+  // Nichos já usados entram na lista, antes de "Outros"
+  const list = (f: (typeof fields)[number]) => { const base = f.list!.slice(0, -1); const has = new Set(f.list!.map((x) => x.toLowerCase())); const used = (all.data ?? []).map((c) => String(c.niche ?? "").trim()).filter((n) => n && !has.has(n.toLowerCase()) && has.add(n.toLowerCase())); return [...base, ...used.sort((a, b) => a.localeCompare(b, "pt-BR")), "Outros"]; };
+  return <FormSheet open={open} onClose={onClose} title={title ?? (row ? "Editar cliente" : "Novo cliente")} description={row ? undefined : "Comece pelo essencial. Estratégia, mídia e contatos ficam na página do cliente."} fields={fields.map((f) => (f.name === "niche" && f.list ? { ...f, list: list(f) } : f))} schema={S.clients} initial={row ?? { status: "onboarding" }} fixed={row ? undefined : { media_budget_by_platform: {} }} success={row ? "Cliente atualizado." : "Cliente cadastrado."}
     onSave={async (v) => { const r = await save("clients", row?.id, v); if (!row) router.push(`/clientes/${r.id}`); }} />;
 }
 export function ContractForm({ open, onClose, row, clientId }: P) {

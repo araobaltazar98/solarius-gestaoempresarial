@@ -1,6 +1,6 @@
 "use client";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useEffect, useId, useMemo, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { useForm } from "react-hook-form";
 import type { z } from "zod";
 import type { Option } from "@/lib/domain";
@@ -10,7 +10,7 @@ import { Button, Modal, useConfirm } from "./ui";
 
 export type Field = {
   name: string; label: string; type?: "text" | "textarea" | "money" | "number" | "percent" | "date" | "month" | "datetime" | "select" | "member" | "client" | "service" | "check" | "email" | "tel" | "platforms";
-  options?: Option[]; required?: boolean; half?: boolean; hint?: string; placeholder?: string; section?: string; rows?: number; list?: string[]; when?: (v: any) => boolean; empty?: string;
+  options?: Option[]; required?: boolean; half?: boolean; hint?: string; placeholder?: string; section?: string; rows?: number; list?: string[]; /** Ao escolher "Outros", pergunta qual é e salva a resposta no lugar */ other?: string; when?: (v: any) => boolean; empty?: string;
 };
 const numeric = ["money", "number", "percent"];
 const toForm = (f: Field, v: any) => {
@@ -41,12 +41,14 @@ export function FormSheet({ open, onClose, title, description, fields, schema, i
     resolver: async (v, c, o) => zodResolver(picked as any)(Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fields.find((f) => f.name === k)?.type === "datetime" ? fromLocalInput(x as string) : x])), c, o),
     defaultValues: defaults,
   });
-  useEffect(() => { if (open) reset(defaults); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [extra, setExtra] = useState<Record<string, string>>({}); const isOther = (f: Field) => !!f.other && String(watch(f.name) ?? "").trim().toLowerCase() === "outros";
+  useEffect(() => { if (open) { reset(defaults); setExtra({}); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const act = useAct(onSave, success, true);
   const values = watch();
   const close = () => (isDirty && !act.isPending ? confirm({ title: "Descartar alterações?", body: "O que você digitou será perdido.", action: "Descartar", run: () => { reset(defaults); onClose(); } }) : onClose());
   const send = handleSubmit(async (v) => {
     const visible = Object.fromEntries(Object.entries(v).filter(([k]) => { const fs = fields.filter((x) => x.name === k); return !fs.length || fs.some((f) => !f.when || f.when(values)); }));
+    for (const f of fields) if (f.name in visible && isOther(f) && extra[f.name]?.trim()) visible[f.name] = extra[f.name].trim();
     try { await act.mutateAsync({ ...visible, ...fixed }); reset(v); onClose(); }
     catch (e) { const er = e as ApiError; Object.entries(er.fields ?? {}).forEach(([k, m]) => names.includes(k) && setError(k, { message: m })); setError("root", { message: er.message }); }
   });
@@ -68,6 +70,7 @@ export function FormSheet({ open, onClose, title, description, fields, schema, i
                 : f.type === "platforms" ? <div className="grid gap-2 sm:grid-cols-2">{f.options!.map((o) => <label key={o.value} className="flex items-center gap-2 text-sm"><span className="w-24 shrink-0 text-muted">{o.label}</span><input type="number" min={0} step="0.01" className="field" value={values[f.name]?.[o.value] ?? ""} onChange={(e) => { const n = { ...values[f.name] }; if (e.target.value === "") delete n[o.value]; else n[o.value] = Number(e.target.value); setValue(f.name, n, { shouldDirty: true }); }} /></label>)}</div>
                 : <><input type={{ date: "date", month: "month", datetime: "datetime-local", email: "email", tel: "tel" }[f.type as string] ?? "text"} inputMode={numeric.includes(f.type!) ? "decimal" : undefined} list={f.list ? id + "-l" : undefined} {...common} placeholder={f.placeholder ?? (f.type === "money" ? "0,00" : undefined)} />{f.list && <datalist id={id + "-l"}>{f.list.map((x) => <option key={x} value={x} />)}</datalist>}</>}
             </>}
+            {isOther(f) && <input autoFocus={values[f.name] !== defaults[f.name]} aria-label={f.other} placeholder={f.other} maxLength={80} className="field mt-2" value={extra[f.name] ?? ""} onChange={(e) => setExtra({ ...extra, [f.name]: e.target.value })} />}
             {(err || f.hint) && <p id={id + "-d"} className={cn("mt-1 text-xs", err ? "text-bad" : "text-muted")}>{err ?? f.hint}</p>}
           </div></div>;
       })}
