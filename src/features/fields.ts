@@ -6,7 +6,7 @@ const ta = { type: "textarea" } as const;
 
 export const clientMain: Field[] = [
   t("trade_name", "Nome fantasia", { required: true, section: "Empresa" }), t("legal_name", "Razão social"), t("tax_id", "CNPJ ou CPF", h), t("company_size", "Porte", { ...h, type: "select", options: D.COMPANY_SIZE }),
-  t("niche", "Nicho", { ...h, list: ["Saúde", "Estética", "Odontologia", "Imobiliário", "E-commerce", "Educação", "Fitness", "Arquitetura", "Advocacia", "Varejo", "Serviços"] }), t("sub_niche", "Subnicho", h), t("business_model", "Modelo de negócio", { ...h, type: "select", options: D.BUSINESS_MODEL }), t("source", "Origem do cliente", { ...h, list: ["Indicação", "Instagram", "Google", "Prospecção ativa", "Evento", "Parceiro"] }),
+  t("niche", "Nicho", { ...h, list: ["Saúde", "Estética", "Odontologia", "Imobiliário", "E-commerce", "Educação", "Fitness", "Arquitetura", "Advocacia", "Varejo", "Serviços", "Outros"], hint: "Escolha na lista ou digite o seu." }), t("sub_niche", "Subnicho", h), t("business_model", "Modelo de negócio", { ...h, type: "select", options: D.BUSINESS_MODEL }), t("source", "Origem do cliente", { ...h, list: ["Indicação", "Instagram", "Google", "Prospecção ativa", "Evento", "Parceiro"] }),
 ];
 export const clientRelation: Field[] = [
   t("status", "Status", { ...h, type: "select", options: D.CLIENT_STATUS, required: true, section: "Relacionamento" }), t("owner_id", "Responsável interno", { ...h, type: "member", empty: "Sem responsável" }), t("relationship_start", "Início do relacionamento", { ...h, type: "date", hint: "Em branco, usa a data de hoje." }),
